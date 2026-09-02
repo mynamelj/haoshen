@@ -1,0 +1,37 @@
+{
+    "ListGroup": [
+        {
+            "StationNumber": 1,
+            "Line": "line1",
+            "StationID": "OP1030Input",
+            "MachineID": "OP1030Input",
+            "OPID": "",
+            "Token": "",
+            "FixSN": "",
+            "Mold": "",
+            "MaterialCount": 1,
+            "BoxCount": 0,
+            "BatchMaterialCount": 0,
+            "BatchMaterialName": "123",
+            "PictureSaveTime": 15,
+            "RegexRule": "^[0-9A-Za-z\\-\\*\\&\\.\\|]*$",
+            "PictureFilePath": "D:\\Image\\",
+            "PictureUploadedFilePath": "D:\\ImageUploaded\\",
+            "MappingDiskPath": "\\",
+            "IsSimulate": false,
+            "StatusUploadTime": 0,
+            "AlarmUploadTime": 0,
+            "SNCodeLen": 0,
+            "FeedingSNCodeLen": 0,
+            "CodeRule": "",
+            "ScanMaterialCount": 0,
+            "IsNgCheckInStation": "0",
+            "IsSelectStation": "0",
+            "CCDNumber": "0",
+            "IsGivePlcCode": "0",
+            "IsGlueStation": "0",
+            "IsMauaStation": "0",
+            "IsCarryCheckStation": "0"
+        }
+    ]
+}

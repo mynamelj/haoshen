@@ -1,0 +1,37 @@
+{
+  "ListGroup": [
+    {
+      "StationNumber": 1,
+      "Line": "line1",
+      "StationID": "OP1200Input",
+      "MachineID": "OP1200Input",
+      "OPID": "",
+      "Token": "",
+      "FixSN": "",
+      "Mold": "",
+      "MaterialCount": 1,
+      "BoxCount": 0,
+      "BatchMaterialCount": 0,
+      "BatchMaterialName": "123",
+      "PictureSaveTime": 15,
+      "RegexRule": "^[0-9A-Za-z\\-\\*\\&\\.\\|]*$",
+      "PictureFilePath": "D:\\Image\\",
+      "PictureUploadedFilePath": "D:\\ImageUploaded\\",
+      "MappingDiskPath": "\\",
+      "IsSimulate": false,
+      "StatusUploadTime": 0,
+      "AlarmUploadTime": 0,
+      "SNCodeLen": 0,
+      "FeedingSNCodeLen": 0,
+      "CodeRule": "",
+      "ScanMaterialCount": 3,
+      "IsNgCheckInStation": "0",
+      "IsSelectStation": "0",
+      "CCDNumber": "0",
+      "IsGivePlcCode": "0",
+      "IsGlueStation": "0",
+      "IsMauaStation": "0",
+      "IsCarryCheckStation": "0"
+    }
+  ]
+}

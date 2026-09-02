@@ -1,0 +1,22 @@
+[
+    {
+        "GlueCode": "3line001",
+        "UseCountOnce": 1,
+        "BoxNo": "",
+        "MaterialName": "三相编织线",
+        "DateTime": "2026/4/29 17:42:18",
+        "LocationNo": "OP1330.1Input",
+        "MesMsg": "成功",
+        "LightNumber": 0
+    },
+    {
+        "GlueCode": "3line002",
+        "UseCountOnce": 1,
+        "BoxNo": "",
+        "MaterialName": "三相线2",
+        "DateTime": "2026/4/29 17:43:22",
+        "LocationNo": "OP1330.1Input",
+        "MesMsg": "成功",
+        "LightNumber": 0
+    }
+]

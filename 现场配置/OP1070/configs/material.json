@@ -1,0 +1,12 @@
+[
+    {
+        "GlueCode": "jyz001",
+        "UseCountOnce": 1,
+        "BoxNo": "",
+        "MaterialName": "绝缘纸",
+        "DateTime": "2026/4/29 18:11:37",
+        "LocationNo": "OP1070Input",
+        "MesMsg": "<!doctype html>\n<html lang=en>\n<title>404 Not Found</title>\n<h1>Not Found</h1>\n<p>The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.</p>\n\r\n\r\nNewtonsoft.Json.JsonReaderException: Unexpected character encountered while parsing value: <. Path '', line 0, position 0.\r\n   在 Newtonsoft.Json.JsonTextReader.ParseValue()\r\n   在 Newtonsoft.Json.JsonReader.ReadForType(JsonContract contract, Boolean hasConverter)\r\n   在 Newtonsoft.Json.Serialization.JsonSerializerInternalReader.Deserialize(JsonReader reader, Type objectType, Boolean checkAdditionalContent)\r\n   在 Newtonsoft.Json.JsonSerializer.DeserializeInternal(JsonReader reader, Type objectType)\r\n   在 Newtonsoft.Json.JsonConvert.DeserializeObject(String value, Type type, JsonSerializerSettings settings)\r\n   在 Newtonsoft.Json.JsonConvert.DeserializeObject[T](String value, JsonSerializerSettings settings)\r\n   在 MES.Comm.JSON.FromJson[Target](String object) 位置 E:\\0_MES_Work\\Project_2026年项目\\豪森立讯MES项目\\haoshen-lixun-mes\\lux\\MES\\Comm\\JSON.cs:行号 66\r\n   在 MES.Manager.MesManager.<CompSNCheckout>d__12.MoveNext() 位置 E:\\0_MES_Work\\Project_2026年项目\\豪森立讯MES项目\\haoshen-lixun-mes\\lux\\MES\\Manager\\MesManager.cs:行号 592",
+        "LightNumber": 0
+    }
+]
