@@ -164,29 +164,14 @@ namespace MES.VM
 
             string CompletePath(string path)
             {
+                path = path?.Trim() ?? "";
+                if (path.Length == 0) return "";
                 if (!path.EndsWith("\\"))
                 {
                     path = path + "\\";
                 }
 
                 return path;
-            }
-        });
-
-        /// <summary>
-        /// 日志
-        /// </summary>
-
-        public ICommand GetFilePathCommand => new RelayCommand(() =>
-        {
-            FolderBrowserDialog folderBrowserDialog = new FolderBrowserDialog();
-            folderBrowserDialog.Description = "请选择文件夹";
-            folderBrowserDialog.ShowNewFolderButton = true;
-            folderBrowserDialog.SelectedPath = "C:\\";
-
-            if (folderBrowserDialog.ShowDialog() == DialogResult.OK)
-            {
-                mesSetting.PictureFilePath = folderBrowserDialog.SelectedPath;
             }
         });
 

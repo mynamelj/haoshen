@@ -47,6 +47,16 @@ namespace Hal
         /// </summary>
         public bool ChangeAll { get; set; } = false;
 
+        // 与PLC字典使用同一命名规则：未指定工位编号时默认追加_1。
+        public static string GetDataItemTagName(string tagName)
+        {
+            int index = tagName.LastIndexOf('_');
+            return index > 0 && index + 1 < tagName.Length
+                && tagName[index + 1] >= '1' && tagName[index + 1] <= '9'
+                ? tagName
+                : tagName + "_1";
+        }
+
         public bool InitailzePLC(string ip, ObservableCollection<PLCGroup> groups)
         {
             isRun = false;
@@ -154,33 +164,7 @@ namespace Hal
                         }
 
                         //注：所有交互变量中，若名称后未添加_1等数字，则默认添加上，为了单工位避免配置每个变量
-                        string TagName;
-                        int index = tag.TagName.LastIndexOf("_");
-                        if (index > 0)
-                        {//如果有下划线
-                            try
-                            {
-                                //如果最后一位不符合规范
-                                if (!(tag.TagName[index + 1] == '1' || tag.TagName[index + 1] == '2' || tag.TagName[index + 1] == '3' || tag.TagName[index + 1] == '4'
-                                    || tag.TagName[index + 1] == '5' || tag.TagName[index + 1] == '6' || tag.TagName[index + 1] == '7' || tag.TagName[index + 1] == '8'
-                                        || tag.TagName[index + 1] == '9'))
-                                {
-                                    TagName = tag.TagName + "_1";
-                                }
-                                else
-                                {
-                                    TagName = tag.TagName;
-                                }
-                            }
-                            catch
-                            {
-                                TagName = tag.TagName + "_1";
-                            }
-                        }
-                        else
-                        {//如果没下划线直接加_1
-                            TagName = tag.TagName + "_1";
-                        }
+                        string TagName = GetDataItemTagName(tag.TagName);
 
                         //if (tag.TagName.Contains('_'))
                         //{

@@ -154,34 +154,22 @@
                              Padding="5"
                              HorizontalAlignment="Stretch"
                              TextAlignment="Center" />
-                    <TextBlock Text="原图片文件地址"
-                               Margin="5"
-                               HorizontalAlignment="Center" />
-                    <Grid Margin="20,0,20,0"
-                          HorizontalAlignment="Stretch">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition />
-                            <ColumnDefinition Width="30" />
-                        </Grid.ColumnDefinitions>
-                        <TextBox Text="{Binding PictureFilePath}"
-                                 Height="30"
-                                 Padding="5"
-                                 TextAlignment="Center"
-                                 IsReadOnly="True" />
-                        <Button Grid.Column="1"
-                                BorderBrush="LightSlateGray"
-                                BorderThickness="0,1,1,1"
-                                Command="{Binding DataContext.GetFilePathCommand, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType=UserControl}}">
-                            <Button.Content>
-                                <Path Width="20"
-                                      Height="20"
-                                      Data="M912 208H427.872l-50.368-94.176A63.936 63.936 0 0 0 321.056 80H112c-35.296 0-64 28.704-64 64v736c0 35.296 28.704 64 64 64h800c35.296 0 64-28.704 64-64v-608c0-35.296-28.704-64-64-64z m-800-64h209.056l68.448 128H912v97.984c-0.416 0-0.8-0.128-1.216-0.128H113.248c-0.416 0-0.8 0.128-1.248 0.128V144z m0 736v-96l1.248-350.144 798.752 1.216V784h0.064v96H112z"
-                                      Fill="Black"
-                                      Stretch="Fill">
-                                </Path>
-                            </Button.Content>
-                        </Button>
-                    </Grid>
+                    <TextBlock Text="原图片地址（共享根目录）"
+                               Margin="5" HorizontalAlignment="Center" />
+                    <TextBox Text="{Binding PictureFilePath, UpdateSourceTrigger=PropertyChanged}"
+                             Height="30" Margin="20,0,20,0" Padding="5"
+                             TextAlignment="Center"
+                             ToolTip="例如：\\192.168.100.1\Image，只填写共享根目录" />
+                    <TextBlock Text="图片型号（留空使用当前型号）"
+                               Margin="5" HorizontalAlignment="Center" />
+                    <TextBox Text="{Binding PictureProductName, UpdateSourceTrigger=PropertyChanged}"
+                             Height="30" Margin="20,0,20,0" Padding="5" TextAlignment="Center"
+                             ToolTip="例如 QR006；仅当相机目录型号与当前运行型号不同才填写" />
+                    <TextBlock Text="相机工位号（例如 OP1050）"
+                               Margin="5" HorizontalAlignment="Center" />
+                    <TextBox Text="{Binding PictureStationCode, UpdateSourceTrigger=PropertyChanged}"
+                             Height="30" Margin="20,0,20,0" Padding="5" TextAlignment="Center"
+                             ToolTip="匹配 Cam1_OP1050；留空时使用 MES 站名开头的 OP 编号" />
                     <TextBlock Text="已上传图片文件地址"
                                Margin="5"
                                HorizontalAlignment="Center" />
@@ -237,7 +225,7 @@
                             </Button.Content>
                         </Button>
                     </Grid>
-                    <TextBlock Text="相机序号(0=关闭多相机功能)"
+                    <TextBlock Text="相机序号(0=当前工位全部相机)"
                                Margin="5"
                                HorizontalAlignment="Center" />
                     <TextBox Text="{Binding CCDNumber}"

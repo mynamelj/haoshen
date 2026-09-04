@@ -380,7 +380,8 @@ namespace MES.Manager
 
                                 PLCTag tag = SetHelper.PLCSetting.ListGroup
                                     .FirstOrDefault(x => x.GroupType == PLCGroupName.CheckOutGroup.ToString())?
-                                    .ListTag.FirstOrDefault(x => TagNameList[i].Contains(x.TagName));
+                                    .ListTag.FirstOrDefault(x => string.Equals(
+                                        Siemens.GetDataItemTagName(x.TagName), TagNameList[i], StringComparison.Ordinal));
 
                                 string lowerTagName = TagNameList[i].ToLower();
                                 bool isQrQuality = lowerTagName.Contains("qr") && lowerTagName.Contains("code");
