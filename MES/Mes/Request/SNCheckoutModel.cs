@@ -100,41 +100,41 @@ namespace Mes.Request
     public static class SNCheckOutHelper
     {
         //public static SNCheckoutModel GetSNCheckoutModel(this List<DC_Info> infos, List<CompList> compLists, string SN, string carryID, int number, int outchannel)
-        public static SNCheckoutModel GetSNCheckoutModel(this List<DC_Info> infos, List<CompList> compLists, string SN, string carryID, int number, int outchannel,bool workResult,List<AttrList> attrList)
-
+        public static SNCheckoutModel GetSNCheckoutModel(this List<DC_Info> infos, List<CompList> compLists, string SN, string carryID, int number, int outchannel, bool workResult, List<AttrList> attrList)
         {
-            //List<CompList> compLists = new List<CompList>();
-            //compLists.Add(new CompList() { CompID = "", Qty = 0 });
+            // 增加空保护：infos为null当做无不合格项
+            bool hasFail = infos != null && infos.Any(x => x.Result.ToUpper() == "FAIL");
 
-            var result = infos.FirstOrDefault(x => x.Result.ToUpper() == "FAIL");
             List<SNInfo> sNInfos = new List<SNInfo>()
-            {
-                new SNInfo()
-                {
-                    CompList = compLists.ToArray(),
-                    DC_Info = infos.ToArray(),
-                    //Result = result== null  ? "PASS" : "FAIL",
-                    Result = workResult  ? "PASS" : "FAIL",
-                    Attr = attrList.ToArray(),
-                    SN = SN
-                }
-            };
+    {
+        new SNInfo()
+        {
+            CompList = compLists?.ToArray() ?? Array.Empty<CompList>(),
+            DC_Info = infos?.ToArray() ?? Array.Empty<DC_Info>(),
+            Result = hasFail ? "FAIL" : "PASS",
+            Attr = attrList?.ToArray() ?? Array.Empty<AttrList>(),
+            SN = SN
+        }
+    };
+
             string api = SetHelper.ApiSetting.ListGroup[number].CheckOutApi;
             var apis = api.Split('/');
 
             SNCheckoutModel model = new SNCheckoutModel()
             {
                 Line = SetHelper.MesSetting.ListGroup[number].Line,
-                MachineID = outchannel == 0 ? SetHelper.MesSetting.ListGroup[number].MachineID : SetHelper.MesSetting.ListGroup[number].MachineID + "#" + outchannel.ToString(),
+                MachineID = outchannel == 0
+                    ? SetHelper.MesSetting.ListGroup[number].MachineID
+                    : SetHelper.MesSetting.ListGroup[number].MachineID + "#" + outchannel.ToString(),
                 StationID = SetHelper.MesSetting.ListGroup[number].StationID,
                 OPID = SetHelper.Opid[number].Id,
                 CarrierID = carryID,
                 FixSN = SetHelper.MesSetting.ListGroup[number].FixSN.Obj2String(),
                 Mold = SetHelper.MesSetting.ListGroup[number].Mold.Obj2String(),
                 Token = SetHelper.MesSetting.ListGroup[number].Token.Obj2String(),
-                SNInfo = sNInfos.ToArray(),  
+                SNInfo = sNInfos.ToArray(),
                 Qty = "",
-                EventID = apis[apis.Length - 1]//SetHelper.ApiSetting.ListGroup[number].CheckOutApi,
+                EventID = apis[apis.Length - 1]
             };
             return model;
         }

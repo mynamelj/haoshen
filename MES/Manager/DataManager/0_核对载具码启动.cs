@@ -56,11 +56,13 @@ namespace MES.Manager
                         {
                             int ID = obj.Obj2Int();
                             carrierID = $"XCT-QR6-1-CXTP-{ID:D3}";
+                            //carrierID = obj.Obj2String();
                         }
                         else
                         {
                             int ID = obj.Obj2Int();
                             carrierID = $"CSF-STA-01-MES-{ID:D3}";
+                            //carrierID = obj.Obj2String();
                         }
                     }
                     Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 核对载具码 读到{tray_TN}_{number}为{carrierID}");

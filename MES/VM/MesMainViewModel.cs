@@ -1,4 +1,4 @@
-﻿using Global;
+using Global;
 using Hal;
 using MES.Comm;
 using MES.Manager;
@@ -62,6 +62,7 @@ namespace MES.VM
             }
             SelectNumber = Numbers;
             SelectId = 0;
+            QrCodeQualityConfig = SetHelper.QrCodeQualityConfig;
         }
 
         private int selectNumber = 0;
@@ -88,6 +89,7 @@ namespace MES.VM
         public ApiSettings apiSettingmodel { get; set; } = new ApiSettings();
         public ApiSetting apiSetting { get; set; } = new ApiSetting();
         public StationNumber stationNumber { get; set; } = new StationNumber();
+        public QrCodeQualityConfig QrCodeQualityConfig { get; set; } = SetHelper.QrCodeQualityConfig;
 
         //选择工站号
         public ObservableCollection<string> SelectNumber { get; set; } = new ObservableCollection<string>();
@@ -134,6 +136,19 @@ namespace MES.VM
                 catch
                 {
                     MessageBox.Show("Mesjson保存失败，请先选择要保存的工站");
+                    return;
+                }
+
+                try
+                {
+                    if (QrCodeQualityConfig != null)
+                    {
+                        SetHelper.SaveSys(QrCodeQualityConfig, SetHelper.qrcodequalitypath, "二维码质量等级");
+                    }
+                }
+                catch
+                {
+                    MessageBox.Show("二维码质量等级配置保存失败");
                     return;
                 }
 

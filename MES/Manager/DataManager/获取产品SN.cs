@@ -38,6 +38,7 @@ namespace MES.Manager
             {
                 int ID = obj.Obj2Int();
                 carryID = $"CSF-STA-01-MES-{ID:D3}";
+                //carryID=obj.Obj2String();
                 Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到{tray_TN}为{carryID}");
             }
             else

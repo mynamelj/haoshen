@@ -38,6 +38,7 @@ namespace MES.Manager
         public static string userpath = Path.Combine(mainpath, "user.json");
         public static string productpath = Path.Combine(mainpath, "product.json");
         public static string ftppath = Path.Combine(mainpath, "ftpconfig.json");
+        public static string qrcodequalitypath = Path.Combine(mainpath, "qr-code-quality_config.json");
 
 
 
@@ -54,6 +55,7 @@ namespace MES.Manager
         public static StationNumber StationNumber = new StationNumber();
         public static LightConfigs LightConfig = new LightConfigs();
         public static FtpSetting FtpSetting = new FtpSetting();
+        public static QrCodeQualityConfig QrCodeQualityConfig = new QrCodeQualityConfig();
         public static OPID[] Opid;
 
         /// <summary>
@@ -121,6 +123,24 @@ namespace MES.Manager
             {
                 Users = ReadSys<List<User>>(userpath, "用户");
                 FtpSetting = ReadSys<FtpSetting>(ftppath, "FTP");
+                QrCodeQualityConfig = ReadSys<QrCodeQualityConfig>(qrcodequalitypath, "二维码质量等级");
+                if (QrCodeQualityConfig == null) QrCodeQualityConfig = new QrCodeQualityConfig();
+                if (QrCodeQualityConfig.GradeList == null || QrCodeQualityConfig.GradeList.Count == 0)
+                {
+                    QrCodeQualityConfig.GradeList = new ObservableCollection<string>() { "A", "B", "C", "D", "E", "F" };
+                }
+                else
+                {
+                    var distinctList = QrCodeQualityConfig.GradeList.Distinct().ToList();
+                    if (distinctList.Count != QrCodeQualityConfig.GradeList.Count)
+                    {
+                        QrCodeQualityConfig.GradeList = new ObservableCollection<string>(distinctList);
+                    }
+                }
+                if (string.IsNullOrEmpty(QrCodeQualityConfig.CurrentGrade))
+                {
+                    QrCodeQualityConfig.CurrentGrade = "C";
+                }
 
                 #region 根据产品型号更改配置文件路径
                 products = ReadSys<ObservableCollection<ProductType>>(productpath) ?? new ObservableCollection<ProductType>();
@@ -422,7 +442,7 @@ namespace MES.Manager
             opidPath = System.IO.Path.Combine(mainpath, ProductName, opid);
             openBoxCodePath = System.IO.Path.Combine(mainpath, ProductName, openBoxCode);
             lightConfigPath = System.IO.Path.Combine(mainpath, ProductName, lightConfig);
-            List<string> pathList = new List<string>() { mespath, apipath, simapipath, scanpath, plcpath, alarmpath, materialpath, gluepath, stationNumberPath, opidPath, openBoxCodePath, lightConfigPath, productpath, userpath, ftppath };
+            List<string> pathList = new List<string>() { mespath, apipath, simapipath, scanpath, plcpath, alarmpath, materialpath, gluepath, stationNumberPath, opidPath, openBoxCodePath, lightConfigPath, productpath, userpath, ftppath, qrcodequalitypath };
             List<string> directoryList = new List<string>() { logmainpath };
             CheckDirectory(pathList, directoryList);
             #endregion
@@ -471,6 +491,7 @@ namespace MES.Manager
             Create(mainpath, gluepath);
             Create(mainpath, userpath);
             Create(mainpath, ftppath);
+            Create(mainpath, qrcodequalitypath);
             Create(logmainpath);
 
 

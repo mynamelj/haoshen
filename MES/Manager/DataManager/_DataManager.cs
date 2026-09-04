@@ -438,7 +438,40 @@ namespace MES.Manager
 
                         #endregion 合装工位
 
+                        #region 工装校验工位
 
+                       else  if (stationName.ToUpper().Contains("OP1110") && TagValue.ToString() == "1")//工装校验工位
+                        {
+                            if (ProductCheckOut(Number, "载具码", "产品SN", "产品进站结果"))
+                            {
+                                if (CarrierCheck(Number, "工装SN", "产品进站结果"))
+                                {
+                                    SNCarrierBind(EnumBindType.Bind, Number, "工装SN", "产品SN", "产品进站结果");
+                                }
+                            }
+                        }
+
+                        #endregion 工装校验工位
+                        #region 装busbar焊接工装
+
+                        else if (stationName.ToUpper().Contains("OP1200") || stationName.ToUpper().Contains("OP1331"))//装busbar焊接工装
+                        {
+                            if (TagValue.ToString() == "1")
+                            {
+                                if (ProductCheckOut(Number, "载具码", "产品SN", "产品进站结果"))
+                                {
+                                    if (CarrierCheck(Number, "工装SN", "产品进站结果"))
+                                    {
+                                        if (SNCarrierBind(EnumBindType.Bind, Number, "工装SN", "产品SN", "产品进站结果"))
+                                        {
+                                            LinkCompStart(Number, "产品SN", "产品进站结果");
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        #endregion 装busbar焊接工装
 
                         #region 涂覆固化
 
@@ -462,6 +495,8 @@ namespace MES.Manager
 
                         else //工位正常进站
                         {
+
+
                             ProductCheckIn(Number, "载具码", "产品SN", "产品进站结果");
                         }
                     }
@@ -507,6 +542,7 @@ namespace MES.Manager
                         SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"产品进站结果_{Number}", 0);
                     }
                     SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"产品进站完成_{Number}", (short)TagValue);
+
                     break;
 
                 #endregion 产品进站
@@ -530,7 +566,7 @@ namespace MES.Manager
                     //复位
                     if (TagValue.ToString() == "3")
                     {
-                        SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"精确物料校验结果_{Number}", 0);
+                        SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"精确物料校验结果_{Number}", 3);
                     }
                     SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"精确物料校验结果_{Number}", (short)TagValue);
                     break;
@@ -756,40 +792,7 @@ namespace MES.Manager
 
 
 
-                    #region 工装校验工位
-
-                    if (stationName.ToUpper().Contains("OP1110")&& TagValue.ToString() == "1")//工装校验工位
-                    {
-                        if (ProductCheckOut(Number, "载具码", "产品SN", "产品进站结果"))
-                        {
-                            if (CarrierCheck(Number, "工装SN", "产品进站结果"))
-                            {
-                                SNCarrierBind(EnumBindType.Bind, Number, "工装SN", "产品SN", "产品进站结果");
-                            }
-                        }
-                    }
-
-                    #endregion 工装校验工位
-                    #region 装busbar焊接工装
-
-                    else if (stationName.ToUpper().Contains("OP1200") || stationName.ToUpper().Contains("OP1331"))//装busbar焊接工装
-                    {
-                        if (TagValue.ToString() == "1") 
-                       {
-                            if (ProductCheckOut(Number, "载具码", "产品SN", "产品进站结果"))
-                            {
-                                if (CarrierCheck(Number, "工装SN", "产品进站结果"))
-                                {
-                                    if (SNCarrierBind(EnumBindType.Bind, Number, "工装SN", "产品SN", "产品进站结果"))
-                                    {
-                                        LinkCompStart(Number, "产品SN", "产品进站结果");
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    #endregion 装busbar焊接工装
+  
 
 
                     break;

@@ -1,0 +1,12 @@
+{
+    "numberGroups": [
+        {
+            "Number": 2,
+            "Name": "OP1010Output"
+        },
+        {
+            "Number": 1,
+            "Name": "OP1010Input"
+        }
+    ]
+}

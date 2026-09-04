@@ -138,11 +138,13 @@ namespace MES.Manager
                     {
                         if (stationName.ToUpper().Contains("OP1070") || stationName.ToUpper().Contains("OP1071"))
                         {
+                            //carryID = obj.Obj2String();
                             int ID = obj.Obj2Int();
                             carryID = $"XCT-QR6-1-CXTP-{ID:D3}";
                         }
                         else
                         {
+                            //carryID = obj.Obj2String();
                             int ID = obj.Obj2Int();
                             carryID = $"CSF-STA-01-MES-{ID:D3}";
                         }
@@ -260,7 +262,7 @@ namespace MES.Manager
                         }
                     }
                 }
-                
+
                 //if (stationName.ToUpper().Contains("OP1270"))
                 //{
                 //    string plcTag = $"preheat-time2_{number}";
@@ -353,10 +355,11 @@ namespace MES.Manager
                 if (CheckInResult != 5)
                 {
                     #region 读取产品需要上传MES的数据
+                    var dic = SetHelper.siemens.DicDataItems[PLCGroupName.CheckOutGroup.ToString()];
 
-                    var dic = SetHelper.siemens.DicDataItems[PLCGroupName.CheckOutGroup.ToString()];//<TagName,DataItem>
-                                                                                                    //读取对应工位的参数
-                    dic = dic.Where(it => it.Key.Contains("_" + number)).ToDictionary(it => it.Key, it => it.Value);
+                    //修复：Contains会错匹配_1与_10，改用EndsWith
+                    dic = dic.Where(it => it.Key.EndsWith("_" + number)).ToDictionary(it => it.Key, it => it.Value);
+
                     if (dic.Count != 0)
                     {
                         List<string> TagNameList = dic.Keys.ToList();
@@ -365,68 +368,83 @@ namespace MES.Manager
                         {
                             Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读取产品出站数据失败！");
                         }
+
                         if (data is object[] datarray)
                         {
                             List<string> ngItemList = new List<string>();
-                            //====================新增缓存字典，用于快速匹配DC_Info====================
                             Dictionary<string, DC_Info> itemDic = new Dictionary<string, DC_Info>();
+
                             for (int i = 0; i < datarray.Length; i++)
                             {
                                 Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到{TagNameList[i]}为{datarray[i]}");
-                                PLCTag tag = SetHelper.PLCSetting.ListGroup.FirstOrDefault(x => x.GroupType == PLCGroupName.CheckOutGroup.ToString())?
+
+                                PLCTag tag = SetHelper.PLCSetting.ListGroup
+                                    .FirstOrDefault(x => x.GroupType == PLCGroupName.CheckOutGroup.ToString())?
                                     .ListTag.FirstOrDefault(x => TagNameList[i].Contains(x.TagName));
-                                //if (tag?.DataType.ToLower() == "string")//物料数据
-                                //{
-                                //    compList.Add(new CompList() { CompID = datarray[i].ToString(), Qty = 1 });
-                                //}
-                                //else//非字符串的数据认为是需要上传MES的质量数据
-                                //{
-                                //====================分result标签/普通标签处理====================
+
+                                string lowerTagName = TagNameList[i].ToLower();
+                                bool isQrQuality = lowerTagName.Contains("qr") && lowerTagName.Contains("code");
+
                                 if (TagNameList[i].EndsWith("_result_" + number))
                                 {
-                                    // 是 xxx_result 点位
-                                    string mainItemName = TagNameList[i].Split('_')[0];
+                                    string suffix = "_result_" + number;
+                                    string mainItemName = TagNameList[i].Substring(0, TagNameList[i].Length - suffix.Length);
                                     string valStr = datarray[i]?.ToString() ?? "";
-                                    // 判断1=Pass 其余Fail
                                     string finalResult = int.TryParse(valStr, out int code) && code == 1 ? "Pass" : "Fail";
 
-                                    if (itemDic.ContainsKey(mainItemName))
+                                    //====新增：_result点位Fail加入ngItemList，实现弹窗提示====
+                                    if (finalResult == "Fail")
                                     {
-                                        // 已有对应主数据，仅更新Result，不新增
-                                        itemDic[mainItemName].Result = finalResult;
-                                        var item = dcInfoList.FirstOrDefault(t => t.Item == mainItemName);
-                                        if (item != null)
+                                        ngItemList.Add($"【{mainItemName}】PLC结果点位值={valStr}判定为Fail");
+                                    }
+
+                                    if (itemDic.TryGetValue(mainItemName, out var existingInfo))
+                                    {
+                                        // 【核心修复】：如果C#代码已经判定为Fail，则不允许被PLC的Pass结果覆盖
+                                        if (existingInfo.Result != "Fail" || finalResult == "Fail")
                                         {
-                                            item.Result = finalResult; // 直接修改属性，List自动更新
+                                            existingInfo.Result = finalResult;
                                         }
                                     }
                                     else
                                     {
-                                        // 无对应主数据，新建插入
-                                        DC_Info dcInfo = new DC_Info()
-                                        {
-                                            Item = mainItemName,
-                                            Value = valStr,
-                                            Result = finalResult
-                                        };
+                                        DC_Info dcInfo = new DC_Info() { Item = mainItemName, Value = valStr, Result = finalResult };
                                         dcInfoList.Add(dcInfo);
                                         itemDic.Add(mainItemName, dcInfo);
                                     }
                                 }
                                 else
                                 {
-                                    // 普通质量点位
                                     int lastUnderIndex = TagNameList[i].LastIndexOf('_');
                                     string itemName = lastUnderIndex >= 0 ? TagNameList[i].Substring(0, lastUnderIndex) : TagNameList[i];
                                     string valStr = datarray[i]?.ToString() ?? "";
                                     string currentResult = "Pass";
 
-                                    // 上下限判定（string类型不判定；数值类型大于等于下限 且 小于等于上限 为合格）
-                                    bool isStringType = string.Equals(tag?.DataType, "string", StringComparison.OrdinalIgnoreCase);
-                                    if (tag != null && !isStringType && double.TryParse(valStr, out double numVal))
+                                    // 1.二维码质量判定
+                                    if (isQrQuality)
+                                    {
+                                        string plcGrade = valStr.Trim().ToUpper();
+                                        string localGrade = (SetHelper.QrCodeQualityConfig?.CurrentGrade ?? "C").Trim().ToUpper();
+
+                                        if (string.IsNullOrEmpty(plcGrade))
+                                        {
+                                            currentResult = "Fail";
+                                            ngItemList.Add($"【{itemName}】二维码质量等级读取为空，判定不合格");
+                                        }
+                                        else if (!string.IsNullOrEmpty(localGrade) && plcGrade[0] > localGrade[0])
+                                        {
+                                            currentResult = "Fail";
+                                            ngItemList.Add($"【{itemName}】二维码质量等级: {plcGrade}, 合格要求: <={localGrade}");
+                                        }
+                                    }
+
+                                    //2.数值上下限判定
+                                    else if (tag != null && !string.Equals(tag.DataType, "string", StringComparison.OrdinalIgnoreCase)
+                                             && double.TryParse(valStr, out double numVal))
                                     {
                                         double upLimit = Math.Max(tag.UpLimit, tag.LowLimit);
                                         double lowLimit = Math.Min(tag.UpLimit, tag.LowLimit);
+
                                         if (numVal < lowLimit || numVal > upLimit)
                                         {
                                             currentResult = "Fail";
@@ -434,44 +452,25 @@ namespace MES.Manager
                                         }
                                     }
 
-                                    if (itemDic.ContainsKey(itemName))
+                                    //3.字典更新DC_Info
+                                    if (itemDic.TryGetValue(itemName, out var info))
                                     {
-                                        // 已存在同Item，只更新Value，保留之前result设置的Result
-                                        itemDic[itemName].Value = valStr;
+                                        info.Value = valStr;
                                         if (currentResult == "Fail")
                                         {
-                                            itemDic[itemName].Result = "Fail";
-                                            var item = dcInfoList.FirstOrDefault(t => t.Item == itemName);
-                                            if (item != null)
-                                            {
-                                                item.Result = "Fail";
-                                            }
+                                            info.Result = "Fail";
                                         }
                                     }
                                     else
                                     {
-                                        // 不存在则新建
-                                        DC_Info dcInfo = new DC_Info()
-                                        {
-                                            Item = itemName,
-                                            Value = valStr,
-                                            Result = currentResult
-                                        };
+                                        DC_Info dcInfo = new DC_Info() { Item = itemName, Value = valStr, Result = currentResult };
                                         dcInfoList.Add(dcInfo);
                                         itemDic.Add(itemName, dcInfo);
                                     }
                                 }
-                                //合并质量数据里的数据和结果
-                                //DC_Info dC_Info = new DC_Info()
-                                //{
-                                //    Item = TagNameList[i].Substring(0, TagNameList[i].LastIndexOf('_')),//去掉下划线
-                                //    Value = datarray[i].ToString(),
-                                //    Result = "Pass",
-                                //};
-                                //dcInfoList.Add(dC_Info);
                             }
 
-                            // 如果存在不合格的项，弹窗提示，给PLC写入NG并返回
+                            //存在不合格项弹窗
                             if (ngItemList.Count > 0)
                             {
                                 string ngMsg = $"工站【{stationName}】产品出站数据上下限校验不合格：\r\n" + string.Join("\r\n", ngItemList);
@@ -481,32 +480,31 @@ namespace MES.Manager
                                 SetHelper.resultModel[iNumber].Result3 = "NG";
                                 SetHelper.resultModel[iNumber].CheckOutSN = SN;
 
-                                // 写入PLC出站结果为NG (2)
-                                bool resultNG = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkOutResult_TN}_{number}", 2);
-                                Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 出站数据超限NG，{checkOutResult_TN}_{number}写2,{(resultNG ? "成功" : "失败")}");
-
-                                // 弹窗提示不合格项
-                                Application.Current.Dispatcher.BeginInvoke(() =>
+                                //WPF空安全，防止后台线程Application.Current为null崩溃
+                                Application.Current?.Dispatcher?.BeginInvoke(() =>
                                 {
                                     if (SetHelper.IsMsgWindowOpen)
                                     {
-                                        popupWindow.Close();
+                                        popupWindow?.Close();
                                     }
                                     popupWindow = new PopupWindow(ngMsg);
                                     popupWindow.Show();
+                                    SetHelper.IsMsgWindowOpen = true; //标记窗口已打开
                                 });
 
                                 SetHelper.DateEnd = DateTime.Now;
-                                return false;
+                                //⚠️没有return false; 继续执行MES上传
                             }
                         }
+                       
                     }
+             
 
-                    #endregion 读取产品需要上传MES的数据
+#endregion 读取产品需要上传MES的数据
 
-                    #region 获取compList物料信息 放批次号及使用的数量
+                #region 获取compList物料信息 放批次号及使用的数量
 
-                    if (materails != null && materails.Count > 0)
+                if (materails != null && materails.Count > 0)
                     {
                         #region 选垫工位特殊
 

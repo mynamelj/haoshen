@@ -1,0 +1,11 @@
+{
+  "GradeList": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F"
+  ],
+  "CurrentGrade": "C"
+}
