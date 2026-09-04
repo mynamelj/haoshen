@@ -26,6 +26,8 @@ namespace MES.VM
 
         public MesMainViewModel()
         {
+            CanEdit = SetHelper.IsAdmin;
+            SetHelper.AdminChanged += canEdit => CanEdit = canEdit;
             SelectionChangedCommand = new RelayCommand<int>(OnSelectionChanged);
             stationNumber = SetHelper.StationNumber;
             foreach (var item in stationNumber.numberGroups)
@@ -89,6 +91,8 @@ namespace MES.VM
         public ApiSettings apiSettingmodel { get; set; } = new ApiSettings();
         public ApiSetting apiSetting { get; set; } = new ApiSetting();
         public StationNumber stationNumber { get; set; } = new StationNumber();
+        // 登录、退出及 PLC 撤销权限时，由 Fody 通知接口设置区域更新可编辑状态。
+        public bool CanEdit { get; private set; }
         public QrCodeQualityConfig QrCodeQualityConfig { get; set; } = SetHelper.QrCodeQualityConfig;
 
         //选择工站号

@@ -155,6 +155,7 @@ namespace MES.Manager
                            });
                             bool result0 = false;
                             //直接给PLC进站失败信号，重新扫码
+                            WriteOp1331FlowResult(stationName, stationNumber, 2, true);
                             result0 = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 2);
                             Constant.ListPLCMessage.ShowInfoQueue($"{stationName} {snCode}--{stationName} {checkInResult_TN}_{stationNumber}写{2}{(result0 ? "成功" : "失败")}");
                             return flag;
@@ -309,6 +310,7 @@ namespace MES.Manager
                     ObservableCollection<MaterailModel> materails = SetHelper.ReadSys<ObservableCollection<MaterailModel>>(SetHelper.materialpath);
                     if (materails.Count < SetHelper.MesSetting.ListGroup[iNumber].BatchMaterialCount)
                     {
+                        WriteOp1331FlowResult(stationName, stationNumber, 2, true);
                         var result0 = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 2);
                         Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 存在批次物料未上料,应当上批次料:{SetHelper.MesSetting.ListGroup[iNumber].BatchMaterialCount},实际上料:{materails.Count},请继续上料");
                         return flag;
@@ -416,6 +418,7 @@ namespace MES.Manager
                         {
                             //给plc发1
                             checkInResult = 1;
+                            WriteOp1331FlowResult(stationName, stationNumber, 1, true);
                             bool Nresult = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 1);
                             Constant.ListPLCMessage.ShowInfoQueue($"{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {carryID}--{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {checkInResult_TN}_{stationNumber}写1{(Nresult ? "成功" : "失败")}");
                             return true;
@@ -428,6 +431,7 @@ namespace MES.Manager
                                 {
                                     //给PLC发3
                                     checkInResult = 3;
+                                    WriteOp1331FlowResult(stationName, stationNumber, 3, true);
                                     bool Nresult = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 3);
                                     Constant.ListPLCMessage.ShowInfoQueue($"{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {carryID}--{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {checkInResult_TN}_{stationNumber}写3{(Nresult ? "成功" : "失败")}");
                                     return true;
@@ -436,6 +440,7 @@ namespace MES.Manager
                                 {
                                     //给PLC发1
                                     checkInResult = 1;
+                                    WriteOp1331FlowResult(stationName, stationNumber, 1, true);
                                     bool Nresult = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 1);
                                     Constant.ListPLCMessage.ShowInfoQueue($"{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {carryID}--{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {checkInResult_TN}_{stationNumber}写1{(Nresult ? "成功" : "失败")}");
                                     return true;
@@ -446,6 +451,7 @@ namespace MES.Manager
                             {
                                 //给PLC发3
                                 checkInResult = 3;
+                                WriteOp1331FlowResult(stationName, stationNumber, 3, true);
                                 bool Nresult = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 3);
                                 Constant.ListPLCMessage.ShowInfoQueue($"{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {carryID}--{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {checkInResult_TN}_{stationNumber}写3{(Nresult ? "成功" : "失败")}");
                                 return true;
@@ -454,6 +460,7 @@ namespace MES.Manager
                             {
                                 //给PLC发3
                                 checkInResult = 3;
+                                WriteOp1331FlowResult(stationName, stationNumber, 3, true);
                                 bool Nresult = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 3);
                                 Constant.ListPLCMessage.ShowInfoQueue($"{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {carryID}--{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {checkInResult_TN}_{stationNumber}写3{(Nresult ? "成功" : "失败")}");
                                 return true;
@@ -462,6 +469,7 @@ namespace MES.Manager
                             {
                                 //给plc发2
                                 checkInResult = 2;
+                                WriteOp1331FlowResult(stationName, stationNumber, 2, true);
                                 bool Nresult = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 2);
                                 Constant.ListPLCMessage.ShowInfoQueue($"{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {carryID}--{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {checkInResult_TN}_{stationNumber}写2{(Nresult ? "成功" : "失败")}");
                                 return true;
@@ -470,6 +478,7 @@ namespace MES.Manager
                             {
                                 //给plc发2
                                 checkInResult = 2;
+                                WriteOp1331FlowResult(stationName, stationNumber, 2, true);
                                 bool Nresult = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 2);
                                 Constant.ListPLCMessage.ShowInfoQueue($"{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {carryID}--{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {checkInResult_TN}_{stationNumber}写2{(Nresult ? "成功" : "失败")}");
                                 return true;
@@ -669,6 +678,7 @@ namespace MES.Manager
                    });
                 }
                 //result = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", checkInResult);
+                WriteOp1331FlowResult(stationName, stationNumber, checkInResult, true);
                 result = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", InResult);
                 Constant.ListPLCMessage.ShowInfoQueue($"{stationName} {carryID}--{stationName} {checkInResult_TN}_{stationNumber}写{InResult}{(result ? "成功" : "失败")}");
                 flag = response.Item1;

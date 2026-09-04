@@ -705,6 +705,7 @@ namespace MES.Manager
                 }
 
                 bool result = false;
+                WriteOp1331FlowResult(stationName, number, checkOutResult, false);
                 result = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkOutResult_TN}_{number}", checkOutResult);
                 Constant.ListPLCMessage.ShowInfoQueue($"{stationName} {checkOutResult_TN}_{number}写{checkOutResult},{(result ? "成功" : "失败")}");
                 SetHelper.NowProductCode = "";

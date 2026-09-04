@@ -88,7 +88,18 @@ namespace MES.Manager
         //public static int MaterialCount = 0;
         public static bool[] IsOpen;
         public static bool[] IsRestart;
-        public static bool IsAdmin = false;
+        private static bool isAdmin;
+        public static event Action<bool> AdminChanged;
+        public static bool IsAdmin
+        {
+            get => isAdmin;
+            set
+            {
+                if (isAdmin == value) return;
+                isAdmin = value;
+                AdminChanged?.Invoke(value);
+            }
+        }
         public static bool IsFirstStart = true;
 
         public static ObservableCollection<MaterailOnOffModel> GlueOnLineList = new ObservableCollection<MaterailOnOffModel>();

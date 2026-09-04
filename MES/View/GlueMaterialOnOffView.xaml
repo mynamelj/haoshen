@@ -5,7 +5,6 @@
              xmlns:local="clr-namespace:MES.View"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:MES.VM"
-             xmlns:i="http://schemas.microsoft.com/xaml/behaviors"
              d:DesignHeight="450"
              d:DesignWidth="800"
              Background="White"
@@ -22,52 +21,7 @@
             <RowDefinition Height="3*" />
         </Grid.RowDefinitions>
 
-        <GroupBox Header="产品型号切换"
-                  BorderBrush="Black"
-                  BorderThickness="1"
-                  Visibility="Collapsed">
-            <DockPanel Width="200">
 
-                <WrapPanel HorizontalAlignment="Center"
-                           VerticalAlignment="Center" >
-                    <TextBlock Text="产品型号"
-                               Margin="5">
-                    </TextBlock>
-                    <Grid>
-                        <Ellipse Width="15"
-                                 Height="15"
-                                 Fill="Transparent"
-                                 Stroke="Black"
-                                 StrokeThickness="1">
-
-                        </Ellipse>
-                        <Label Margin="0.6,1.8,0,0"
-                               Content="!"
-                               FontSize="10"
-                               FontWeight="Bold"
-                               ToolTip="仅供修改参数使用,不影响实际产品型号" />
-                    </Grid>
-                </WrapPanel>
-
-                <ComboBox Grid.Column="2" 
-                          Height="30"
-                          Margin="10"
-                          HorizontalContentAlignment="Center"
-                          VerticalContentAlignment="Center"
-                          DisplayMemberPath="ProductName"
-                          ItemsSource="{Binding productTypes}"
-                          SelectedItem="{Binding ProductType}"
-                          SelectedValuePath="ProductID">
-                    <i:Interaction.Triggers>
-                        <i:EventTrigger EventName="SelectionChanged">
-                            <i:InvokeCommandAction Command="{Binding ProductTypeChange}"
-                                                   CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=ComboBox}}" />
-                        </i:EventTrigger>
-                    </i:Interaction.Triggers>
-
-                </ComboBox>
-            </DockPanel>
-        </GroupBox>
 
         <Border BorderBrush="Black"
                 BorderThickness="1" Grid.Row="1">
