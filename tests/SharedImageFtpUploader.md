@@ -11,13 +11,19 @@
 
 ## 文件名规则
 
-`yyyyMMdd_StationID_OK或NG_SN_MMdd_HHmmss_MachineID_穴位_Original或Detection_序号.jpg`
+`yyyyMMdd_StationID_[CCD_]OK或NG_SN_MMdd_HHmmss_MachineID_穴位_Original或Detection或Compressed_序号[_型号].jpg`
+
+方括号表示可选字段：CCD 标记可省略，末尾型号可省略；如果带型号，型号须为非空且不含下划线的单个字段。
 
 例如：
 
 `20260821_OP4020Assy_NG_1033115DJ10100059H946640_0821_142644_L2-OP4020Assy_01_Detection_1.jpg`
 
-校验内容：固定 10 段、首尾日期一致、时间有效、文件名结果与 OK/NG 文件夹一致、站名和机台匹配、图片类型为 Original/Detection、穴位及序号为数字。
+现场命名示例（也支持去掉末尾 `_QR006`）：
+
+`20260905_OP1071WC_CCD_OK_WCL12609050001_0905_125350_Stator-01-WCC-01_01_Compressed_1_QR006.jpg`
+
+校验内容：不带 CCD 为 10 或 11 段，带 CCD 为 11 或 12 段；字段非空、两个日期字段一致、时间有效、文件名结果与 OK/NG 文件夹一致、站名和机台匹配、图片类型为 Original/Detection/Compressed、穴位为非负整数、序号为正整数。
 
 图片保持原文件名；目标路径保持为：
 

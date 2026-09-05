@@ -87,7 +87,7 @@ namespace MES.Manager
                     _ = StartIndividualStationMonitorAsync(stationIndex, lastSentAlarms, token);
                 }
 
-            }, token);
+            });
         }
         /// <summary>
         /// 专属工位状态高效防抖与监控线程（按 ListenPLC 状态机标准重写）
@@ -173,21 +173,32 @@ namespace MES.Manager
                             initialOffset = 0; // 清理首次启动产生的偏移
                         }
 
-                        // 进入高频采样的下一次标准延迟
-                        await Task.Delay(pollInterval, token);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        break; // 收到取消请求，平稳退出 while 循环
+                        // 不使用 Task.Delay(..., token)，避免正常取消时抛出 TaskCanceledException 干扰调试输出。
+                        if (await DelayOrCancellationAsync(pollInterval, token)) break;
                     }
                     catch (Exception ex)
                     {
                         // 通信异常时延迟 2 秒重试，防止 PLC 报错或断网时出现死循环刷屏导致 CPU 占满
-                        await Task.Delay(2000, token);
+                        if (await DelayOrCancellationAsync(2000, token)) break;
                     }
                 }
 
-            }, token);
+            });
+        }
+
+        /// <summary>
+        /// 等待指定时间或取消信号。返回 true 表示已取消；整个过程不通过异常控制流程。
+        /// </summary>
+        private static async Task<bool> DelayOrCancellationAsync(int milliseconds, CancellationToken token)
+        {
+            if (token.IsCancellationRequested) return true;
+            Task delayTask = Task.Delay(milliseconds);
+            var cancellationTaskSource = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using (token.Register(() => cancellationTaskSource.TrySetResult(true)))
+            {
+                Task completedTask = await Task.WhenAny(delayTask, cancellationTaskSource.Task);
+                return completedTask == cancellationTaskSource.Task;
+            }
         }
 
         // 改变了函数签名，新增了一个string警报数组参数

@@ -16,19 +16,37 @@ namespace MES.Manager
     {
         private readonly string cacheRoot;
         private readonly Action<string, string, NetworkCredential> transfer;
+        private readonly bool useDefaultTransfer;
 
         internal SharedImageFtpUploader(string cacheRoot = null,
             Action<string, string, NetworkCredential> transfer = null)
         {
             this.cacheRoot = cacheRoot ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "image-upload-cache");
             this.transfer = transfer ?? UploadFtpFile;
+            useDefaultTransfer = transfer == null;
         }
 
         internal void UploadStation(MesSetting setting, FtpSetting ftp, Action<string> log)
         {
-            if (string.IsNullOrWhiteSpace(setting.PictureFilePath) || ftp == null ||
-                string.IsNullOrWhiteSpace(ftp.Host) || string.IsNullOrWhiteSpace(ftp.UserName) ||
-                string.IsNullOrWhiteSpace(ftp.Password)) return;
+            Log(log, $"工站扫描开始：StationID={setting?.StationID ?? "<空>"}，MachineID={setting?.MachineID ?? "<空>"}");
+            if (setting == null)
+            {
+                Log(log, "跳过：工站配置对象为空");
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(setting.PictureFilePath))
+            {
+                Log(log, "跳过：原图片地址 PictureFilePath 未配置");
+                return;
+            }
+            if (ftp == null || string.IsNullOrWhiteSpace(ftp.Host) ||
+                string.IsNullOrWhiteSpace(ftp.UserName) || string.IsNullOrWhiteSpace(ftp.Password))
+            {
+                Log(log, $"跳过：FTP配置不完整，Host配置={ftp != null && !string.IsNullOrWhiteSpace(ftp.Host)}，" +
+                    $"UserName配置={ftp != null && !string.IsNullOrWhiteSpace(ftp.UserName)}，" +
+                    $"Password配置={ftp != null && !string.IsNullOrWhiteSpace(ftp.Password)}");
+                return;
+            }
 
             RequireSegment(setting.StationID, "MES站名");
             RequireSegment(setting.MachineID, "机台编号");
@@ -37,6 +55,7 @@ namespace MES.Manager
                 throw new InvalidOperationException("原图片地址必须是共享根目录或本地绝对路径。");
             string root = Path.GetFullPath(sourcePath);
             string archive = ArchiveRoot(setting);
+            Log(log, $"路径检查：共享根目录={root}，本地归档目录={archive}，本地缓存目录={cacheRoot}");
             EnsureSeparate(root, archive);
             EnsureSeparate(root, cacheRoot);
             if (!Directory.Exists(root))
@@ -49,53 +68,72 @@ namespace MES.Manager
                 !string.IsNullOrEmpty(server.Query) || !string.IsNullOrEmpty(server.Fragment))
                 throw new InvalidOperationException("FTP 地址格式无效，请在独立配置项填写账号密码。");
             var credential = new NetworkCredential(ftp.UserName, ftp.Password);
+            Log(log, $"FTP配置检查通过：Host={host}，UserName={ftp.UserName}，密码已配置（不显示）");
 
             DateTime uploadDate = DateTime.Now;
             foreach (string result in new[] { "OK", "NG" })
             {
                 string resultRoot = Path.Combine(root, result);
-                if (!Directory.Exists(resultRoot)) continue;
+                Log(log, $"检查源目录：{resultRoot}");
+                if (!Directory.Exists(resultRoot))
+                {
+                    Log(log, $"跳过：源目录不存在或无访问权限：{resultRoot}");
+                    continue;
+                }
                 string ftpDirectory = host + $"/Stator/{uploadDate:yyyyMM}/{uploadDate:dd}/FA01/" +
                     Uri.EscapeDataString(setting.StationID) + "/" + Uri.EscapeDataString(setting.MachineID) +
                     "/" + result;
 
-                foreach (string source in Directory.EnumerateFiles(resultRoot))
+                string[] sourceFiles = Directory.GetFiles(resultRoot);
+                Log(log, $"源目录读取成功：{resultRoot}，共发现{sourceFiles.Length}个文件，FTP目标={ftpDirectory}");
+                foreach (string source in sourceFiles)
                 {
+                    Log(log, $"开始检查文件：{source}");
                     string ext = Path.GetExtension(source);
-                    if (!new[] { ".jpg", ".jpeg", ".png", ".bmp" }.Contains(ext, StringComparer.OrdinalIgnoreCase)) continue;
+                    if (!new[] { ".jpg", ".jpeg", ".png", ".bmp" }.Contains(ext, StringComparer.OrdinalIgnoreCase))
+                    {
+                        Log(log, $"跳过：扩展名不支持：{source}");
+                        continue;
+                    }
                     string fileName = Path.GetFileName(source);
                     if (!MatchesMesImageName(fileName, result, setting, out string reason))
                     {
-                        // 同一共享目录中允许存在其他工站的图片，不重复记录为错误。
-                        if (reason != "其他工站")
-                            log($"图片命名不符合规约，文件夹：{result}，图片名字：{fileName}，原因：{reason}");
+                        Log(log, $"跳过：文件名检查未通过：{fileName}，原因：{reason}");
                         continue;
                     }
+                    Log(log, $"文件名检查通过：{fileName}，所属工站及{result}目录匹配");
                     try
                     {
                         UploadImage(source, ftpDirectory, archive, credential, log);
                     }
                     catch (Exception ex)
                     {
-                        log($"图片 FTP 上传失败，将重试：{source}；{ex.Message}");
+                        Log(log, $"失败：文件将在下轮重试：{source}；{DescribeException(ex)}");
                     }
                 }
+                Log(log, $"目录扫描结束：{resultRoot}");
             }
+            Log(log, $"工站扫描结束：StationID={setting.StationID}，MachineID={setting.MachineID}");
         }
 
         /// <summary>
-        /// 图片名：yyyyMMdd_StationID_Result_SN_MMdd_HHmmss_MachineID_Position_Type_Count.ext。
+        /// 图片名：yyyyMMdd_StationID_[CCD_]Result_SN_MMdd_HHmmss_MachineID_Position_Type_Count[_Model].ext。
         /// 扁平共享目录包含多个工站，只接收站名和机台编号均匹配当前配置的图片。
         /// </summary>
         private static bool MatchesMesImageName(string fileName, string folderResult,
             MesSetting setting, out string reason)
         {
             string[] parts = Path.GetFileNameWithoutExtension(fileName).Split('_');
-            if (parts.Length != 10 || parts.Any(part => string.IsNullOrWhiteSpace(part)))
+            bool hasCcd = parts.Length > 2 && string.Equals(parts[2], "CCD", StringComparison.OrdinalIgnoreCase);
+            int requiredParts = hasCcd ? 11 : 10;
+            if ((parts.Length != requiredParts && parts.Length != requiredParts + 1) ||
+                parts.Any(part => string.IsNullOrWhiteSpace(part)))
             {
-                reason = "应为10段文件名";
+                reason = "文件名段数错误或存在空字段：不带CCD应为10或11段，带CCD应为11或12段（末尾型号可选）";
                 return false;
             }
+            // 移除可选 CCD 标记，后续字段按统一位置校验；可选型号保留在末尾。
+            if (hasCcd) parts = parts.Take(2).Concat(parts.Skip(3)).ToArray();
             if (!string.Equals(parts[1], setting.StationID, StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(parts[6], setting.MachineID, StringComparison.OrdinalIgnoreCase))
             {
@@ -120,7 +158,8 @@ namespace MES.Manager
                 return false;
             }
             if (!string.Equals(parts[8], "Original", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(parts[8], "Detection", StringComparison.OrdinalIgnoreCase))
+                !string.Equals(parts[8], "Detection", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(parts[8], "Compressed", StringComparison.OrdinalIgnoreCase))
             {
                 reason = "图片类型错误";
                 return false;
@@ -139,9 +178,23 @@ namespace MES.Manager
             NetworkCredential credential, Action<string> log)
         {
             var before = new FileInfo(source);
+            Log(log, $"读取文件状态：{source}，大小={before.Length}字节，最后修改={before.LastWriteTime:yyyy-MM-dd HH:mm:ss.fff}");
             // 跳过空文件、新文件和链接；打开文件时禁止并发写入，再复核复制前后的状态。
-            if ((before.Attributes & FileAttributes.ReparsePoint) != 0 || before.Length == 0 ||
-                DateTime.UtcNow - before.LastWriteTimeUtc < TimeSpan.FromSeconds(3)) return;
+            if ((before.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                Log(log, $"跳过：文件是链接或重解析点：{source}");
+                return;
+            }
+            if (before.Length == 0)
+            {
+                Log(log, $"跳过：文件大小为0：{source}");
+                return;
+            }
+            if (DateTime.UtcNow - before.LastWriteTimeUtc < TimeSpan.FromSeconds(3))
+            {
+                Log(log, $"等待：文件最近3秒仍有修改，可能尚未写完：{source}");
+                return;
+            }
             long length = before.Length;
             long modified = before.LastWriteTimeUtc.Ticks;
             string remote = ftpDirectory + "/" + Uri.EscapeDataString(before.Name);
@@ -152,25 +205,41 @@ namespace MES.Manager
                     source.ToUpperInvariant() + "\n" + length + "\n" + modified + "\n" + remote))).Replace("-", "");
             }
             string receipt = Path.Combine(cacheRoot, "receipts", identity + ".done");
-            if (File.Exists(receipt)) return;
+            if (File.Exists(receipt))
+            {
+                Log(log, $"跳过：已存在上传完成标记：{receipt}");
+                return;
+            }
             string pending = Path.Combine(cacheRoot, "pending", identity + ".tmp");
+            Log(log, $"开始复制到本地暂存：{source} → {pending}");
             Directory.CreateDirectory(Path.GetDirectoryName(pending));
             using (var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
             using (var output = new FileStream(pending, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 input.CopyTo(output);
             }
+            Log(log, $"本地暂存复制完成：{pending}，大小={new FileInfo(pending).Length}字节");
             var after = new FileInfo(source);
             if (after.Length != length || after.LastWriteTimeUtc.Ticks != modified || new FileInfo(pending).Length != length)
             {
                 File.Delete(pending);
+                Log(log, $"等待：复制期间源文件发生变化，已删除暂存文件，下轮重试：{source}");
                 return;
             }
 
-            transfer(remote, pending, credential);
+            Log(log, $"源文件稳定性检查通过，准备FTP上传：{pending} → {remote}");
+            if (useDefaultTransfer)
+                UploadFtpFile(remote, pending, credential, log);
+            else
+            {
+                Log(log, "调用FTP传输接口（测试/替代传输器）");
+                transfer(remote, pending, credential);
+                Log(log, "FTP传输接口返回成功（测试/替代传输器）");
+            }
             // 远端保留原名；本地归档使用短哈希名，避免新长文件名超过 Windows 路径上限。
             Directory.CreateDirectory(archive);
             string archivedFile = Path.Combine(archive, identity + before.Extension.ToLowerInvariant());
+            Log(log, $"FTP上传成功，开始本地归档：{pending} → {archivedFile}");
             File.Copy(pending, archivedFile, true);
             File.SetLastWriteTimeUtc(archivedFile, DateTime.UtcNow);
             Directory.CreateDirectory(Path.GetDirectoryName(receipt));
@@ -178,8 +247,9 @@ namespace MES.Manager
             string receiptTemp = receipt + ".tmp";
             File.WriteAllText(receiptTemp, remote, Encoding.UTF8);
             File.Move(receiptTemp, receipt);
+            Log(log, $"上传完成标记已保存：{receipt}");
             File.Delete(pending);
-            log($"图片 FTP 上传成功：{source} → {remote}");
+            Log(log, $"全部完成：{source} → {remote}，源图片保留，暂存文件已删除");
         }
 
         private static IEnumerable<string> Directories(string root)
@@ -252,30 +322,63 @@ namespace MES.Manager
 
         private static void UploadFtpFile(string remote, string local, NetworkCredential credential)
         {
+            UploadFtpFile(remote, local, credential, _ => { });
+        }
+
+        private static void UploadFtpFile(string remote, string local, NetworkCredential credential, Action<string> log)
+        {
             var uri = new Uri(remote);
             string directory = uri.GetLeftPart(UriPartial.Authority);
+            Log(log, $"FTP开始逐级检查/创建目录，服务器={uri.GetLeftPart(UriPartial.Authority)}");
             foreach (string segment in uri.Segments.Skip(1).Take(uri.Segments.Length - 2))
             {
                 directory += "/" + segment.TrimEnd('/');
+                Log(log, $"FTP创建目录请求：{directory}");
                 try
                 {
-                    using (var response = (FtpWebResponse)Request(directory, WebRequestMethods.Ftp.MakeDirectory, credential).GetResponse()) { }
+                    using (var response = (FtpWebResponse)Request(directory, WebRequestMethods.Ftp.MakeDirectory, credential).GetResponse())
+                        Log(log, $"FTP创建目录成功：{directory}；状态={response.StatusCode} {response.StatusDescription?.Trim()}");
                 }
                 catch (WebException ex) when (ex.Response is FtpWebResponse response &&
                     response.StatusCode == FtpStatusCode.ActionNotTakenFileUnavailable)
                 {
                     // FTP 常用 550 表示目录已存在；权限错误会在随后的 STOR 中明确失败。
+                    Log(log, $"FTP目录返回550（通常表示已存在）：{directory}；状态={response.StatusCode} {response.StatusDescription?.Trim()}");
                     response.Close();
                 }
             }
+            Log(log, $"FTP开始上传文件：{local} → {remote}，大小={new FileInfo(local).Length}字节");
             var upload = Request(remote, WebRequestMethods.Ftp.UploadFile, credential);
             using (var input = File.OpenRead(local))
             {
                 upload.ContentLength = input.Length;
-                using (var output = upload.GetRequestStream()) input.CopyTo(output);
+                using (var output = upload.GetRequestStream())
+                {
+                    Log(log, "FTP已建立数据流，开始发送文件内容");
+                    input.CopyTo(output);
+                }
             }
+            Log(log, "FTP文件内容发送完毕，等待服务器最终响应");
             // 数据流必须先关闭，服务器才能确认传输完成。
-            using (var response = (FtpWebResponse)upload.GetResponse()) { }
+            using (var response = (FtpWebResponse)upload.GetResponse())
+                Log(log, $"FTP服务器确认上传完成：状态={response.StatusCode} {response.StatusDescription?.Trim()}");
+        }
+
+        private static void Log(Action<string> log, string message)
+        {
+            log?.Invoke("[图片上传] " + message);
+        }
+
+        private static string DescribeException(Exception ex)
+        {
+            if (ex is WebException webException)
+            {
+                string message = $"WebException，Status={webException.Status}，Message={webException.Message}";
+                if (webException.Response is FtpWebResponse ftpResponse)
+                    message += $"，FtpStatus={ftpResponse.StatusCode} {ftpResponse.StatusDescription?.Trim()}";
+                return message;
+            }
+            return $"{ex.GetType().Name}：{ex.Message}";
         }
     }
 }

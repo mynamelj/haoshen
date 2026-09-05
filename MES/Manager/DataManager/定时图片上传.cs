@@ -15,12 +15,14 @@ namespace MES.Manager
             {
                 var uploader = new SharedImageFtpUploader();
                 DateTime nextCleanup = DateTime.MinValue;
+                Constant.ListMesMessage.ShowInfoQueue("[图片上传] 后台任务已启动，每3秒扫描一次");
                 while (true)
                 {
                     try
                     {
                         var stations = SetHelper.MesSetting.ListGroup.ToArray();
                         var ftp = SetHelper.FtpSetting;
+                        Constant.ListMesMessage.ShowInfoQueue($"[图片上传] 开始扫描，本轮工站数：{stations.Length}");
                         foreach (var station in stations)
                         {
                             try
@@ -30,7 +32,8 @@ namespace MES.Manager
                             }
                             catch (Exception ex)
                             {
-                                Constant.ListMesMessage.ShowInfoQueue($"工站 {station.StationID} 图片 FTP 上传失败：{ex.Message}", false, "ex");
+                                Constant.ListMesMessage.ShowInfoQueue(
+                                    $"[图片上传] 工站 {station.StationID} 扫描失败：{ex.GetType().Name}：{ex.Message}", false, "ex");
                             }
                         }
                         if (DateTime.UtcNow >= nextCleanup)
@@ -41,7 +44,8 @@ namespace MES.Manager
                     }
                     catch (Exception ex)
                     {
-                        Constant.ListMesMessage.ShowInfoQueue($"图片上传任务异常：{ex.Message}", false, "ex");
+                        Constant.ListMesMessage.ShowInfoQueue(
+                            $"[图片上传] 后台任务异常：{ex.GetType().Name}：{ex.Message}", false, "ex");
                     }
                     await Task.Delay(3000);
                 }

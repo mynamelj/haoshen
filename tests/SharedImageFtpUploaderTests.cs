@@ -59,7 +59,7 @@ internal static class SharedImageFtpUploaderTests
         Picture(root, @"OK\20260821_OP4020Assy_NG_SN006_0821_142711_L2-OP4020Assy_01_Original_1.jpg");
         Picture(root, @"NG\20260832_OP4020Assy_NG_SN007_0832_142711_L2-OP4020Assy_01_Original_1.jpg");
         Picture(root, @"NG\20260821_OP4020Assy_NG_SN008_0821_252711_L2-OP4020Assy_01_Original_1.jpg");
-        Picture(root, @"NG\20260821_OP4020Assy_NG_SN009_0821_142711_L2-OP4020Assy_01_Compressed_1.jpg");
+        Picture(root, @"NG\20260821_OP4020Assy_NG_SN009_0821_142711_L2-OP4020Assy_01_Unknown_1.jpg");
         Picture(root, @"NG\WCL12607150003-007_NG_103545952_Compressed.jpg");
         Picture(root, @"PASS\20260821_OP4020Assy_OK_WRONG_0821_142711_L2-OP4020Assy_01_Original_1.jpg");
         Picture(root, @"NG\ignore.txt");
@@ -108,6 +108,35 @@ internal static class SharedImageFtpUploaderTests
         Check(File.Exists(original) && File.Exists(empty), "清理归档不得删除共享源文件");
         uploader.UploadStation(settings, ftp, logs.Add);
         Check(uploaded.Count == 7, "归档清理后完成记录仍应阻止重复上传");
+
+        // 现场 CCD 命名允许末尾带型号或不带型号，旧命名仍兼容。
+        string ccdRoot = Path.Combine(work, "CcdImage");
+        var ccdSettings = new MesSetting
+        {
+            PictureFilePath = ccdRoot, PictureUploadedFilePath = archive,
+            StationID = "OP1071WC", MachineID = "Stator-01-WCC-01"
+        };
+        string ccdName = "20260905_OP1071WC_CCD_OK_WCL12609050001_0905_125350_Stator-01-WCC-01_01_Compressed_1";
+        string legacyName = ccdName.Replace("_CCD_", "_");
+        string[] compatibleNames = { ccdName + "_QR006.jpg", ccdName + ".jpg",
+            legacyName + ".jpg", legacyName + "_QR006.jpg" };
+        foreach (string name in compatibleNames) Picture(ccdRoot, "OK\\" + name);
+        string[] invalidNames = { ccdName + "_.jpg", ccdName + "_QR006_extra.jpg",
+            ccdName.Replace("_CCD_", "_CAM_") + "_QR006.jpg",
+            ccdName.Replace("_OK_", "_NG_") + ".jpg",
+            ccdName.Replace("Stator-01-WCC-01", "OTHER-MACHINE") + ".jpg",
+            ccdName.Replace("OP1071WC", "OTHER-STATION") + ".jpg",
+            ccdName.Replace("_0905_", "_0906_") + ".jpg",
+            ccdName.Replace("_125350_", "_255350_") + ".jpg",
+            ccdName.Replace("_Compressed_", "_Unknown_") + ".jpg",
+            ccdName.Replace("_01_Compressed_1", "_01_Compressed_0") + ".jpg" };
+        foreach (string name in invalidNames) Picture(ccdRoot, "OK\\" + name);
+        int beforeCcd = uploaded.Count;
+        uploader.UploadStation(ccdSettings, ftp, logs.Add);
+        Check(uploaded.Count == beforeCcd + compatibleNames.Length, "仅接受兼容格式，拒绝无效字段及其他工站");
+        foreach (string name in compatibleNames)
+            Check(uploaded.Skip(beforeCcd).Any(url => url.EndsWith("/" + name)), "兼容图片上传并保留完整原名：" + name);
+        Check(logs.Any(message => message.Contains("末尾型号可选")), "段数错误应提示可选型号规则");
 
         settings.PictureUploadedFilePath = root;
         bool rejected = false;
