@@ -87,10 +87,6 @@ namespace Settings
         /// 图片文件位置
         /// </summary>
         public string PictureFilePath { get; set; } = "";
-        /// <summary>相机目录的型号名；留空使用当前运行型号。</summary>
-        public string PictureProductName { get; set; } = "";
-        /// <summary>相机目录工位号，例如 OP1050；留空提取 StationID 开头的 OP 编号。</summary>
-        public string PictureStationCode { get; set; } = "";
         /// <summary>
         /// 已上传图片文件位置
         /// </summary>

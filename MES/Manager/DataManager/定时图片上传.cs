@@ -19,14 +19,13 @@ namespace MES.Manager
                 {
                     try
                     {
-                        string product = SetHelper.NowProduct?.ProductName;
                         var stations = SetHelper.MesSetting.ListGroup.ToArray();
                         var ftp = SetHelper.FtpSetting;
                         foreach (var station in stations)
                         {
                             try
                             {
-                                uploader.UploadStation(station, product, ftp,
+                                uploader.UploadStation(station, ftp,
                                     message => Constant.ListMesMessage.ShowInfoQueue(message));
                             }
                             catch (Exception ex)

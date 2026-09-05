@@ -24,24 +24,14 @@ namespace MES.Manager
             this.transfer = transfer ?? UploadFtpFile;
         }
 
-        internal void UploadStation(MesSetting setting, string currentProduct, FtpSetting ftp, Action<string> log)
+        internal void UploadStation(MesSetting setting, FtpSetting ftp, Action<string> log)
         {
             if (string.IsNullOrWhiteSpace(setting.PictureFilePath) || ftp == null ||
                 string.IsNullOrWhiteSpace(ftp.Host) || string.IsNullOrWhiteSpace(ftp.UserName) ||
                 string.IsNullOrWhiteSpace(ftp.Password)) return;
 
-            string product = string.IsNullOrWhiteSpace(setting.PictureProductName)
-                ? currentProduct : setting.PictureProductName.Trim();
-            string station = string.IsNullOrWhiteSpace(setting.PictureStationCode)
-                ? Regex.Match(setting.StationID ?? "", @"^OP\d+(?:\.\d+)?", RegexOptions.IgnoreCase).Value
-                : setting.PictureStationCode.Trim();
-            RequireSegment(product, "图片型号");
-            RequireSegment(station, "相机工位号");
             RequireSegment(setting.StationID, "MES站名");
             RequireSegment(setting.MachineID, "机台编号");
-            if (!int.TryParse(setting.CCDNumber, out int camera) || camera < 0)
-                throw new InvalidOperationException("相机序号必须为非负整数，0 表示当前工位的全部相机。");
-
             string sourcePath = setting.PictureFilePath.Trim();
             if (!Regex.IsMatch(sourcePath, @"^(?:[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+)"))
                 throw new InvalidOperationException("原图片地址必须是共享根目录或本地绝对路径。");
@@ -49,9 +39,8 @@ namespace MES.Manager
             string archive = ArchiveRoot(setting);
             EnsureSeparate(root, archive);
             EnsureSeparate(root, cacheRoot);
-            string modelRoot = Path.Combine(root, product);
-            if (!Directory.Exists(modelRoot))
-                throw new DirectoryNotFoundException("图片型号目录不可访问：" + modelRoot);
+            if (!Directory.Exists(root))
+                throw new DirectoryNotFoundException("原图片目录不可访问：" + root);
 
             string host = ftp.Host.Trim().TrimEnd('/');
             if (!host.StartsWith("ftp://", StringComparison.OrdinalIgnoreCase)) host = "ftp://" + host;
@@ -61,52 +50,89 @@ namespace MES.Manager
                 throw new InvalidOperationException("FTP 地址格式无效，请在独立配置项填写账号密码。");
             var credential = new NetworkCredential(ftp.UserName, ftp.Password);
 
-            foreach (string result in new[] { "PASS", "FAIL" })
+            DateTime uploadDate = DateTime.Now;
+            foreach (string result in new[] { "OK", "NG" })
             {
-                string resultRoot = Path.Combine(modelRoot, result);
-                foreach (string dateRoot in Directories(resultRoot))
+                string resultRoot = Path.Combine(root, result);
+                if (!Directory.Exists(resultRoot)) continue;
+                string ftpDirectory = host + $"/Stator/{uploadDate:yyyyMM}/{uploadDate:dd}/FA01/" +
+                    Uri.EscapeDataString(setting.StationID) + "/" + Uri.EscapeDataString(setting.MachineID) +
+                    "/" + result;
+
+                foreach (string source in Directory.EnumerateFiles(resultRoot))
                 {
-                    if (!DateTime.TryParseExact(Path.GetFileName(dateRoot), "yyyyMMdd", CultureInfo.InvariantCulture,
-                        DateTimeStyles.None, out DateTime date)) continue;
-                    string ftpDirectory = host + $"/Stator/{date:yyyyMM}/{date:dd}/FA01/" +
-                        Uri.EscapeDataString(setting.StationID) + "/" + Uri.EscapeDataString(setting.MachineID) +
-                        (result == "PASS" ? "/OK" : "/NG");
-
-                    foreach (string cameraRoot in Directories(dateRoot))
+                    string ext = Path.GetExtension(source);
+                    if (!new[] { ".jpg", ".jpeg", ".png", ".bmp" }.Contains(ext, StringComparer.OrdinalIgnoreCase)) continue;
+                    string fileName = Path.GetFileName(source);
+                    if (!MatchesMesImageName(fileName, result, setting, out string reason))
                     {
-                        // 同时兼容 Cam1_OP1050 和 Cam1\_OP1050 两种目录。
-                        var match = Regex.Match(Path.GetFileName(cameraRoot), @"^Cam(?<number>\d+)(?:_(?<station>.+))?$",
-                            RegexOptions.IgnoreCase);
-                        if (!match.Success || !int.TryParse(match.Groups["number"].Value, out int number) ||
-                            (camera != 0 && camera != number)) continue;
-                        string positionRoot;
-                        if (match.Groups["station"].Success)
-                        {
-                            if (!string.Equals(match.Groups["station"].Value, station, StringComparison.OrdinalIgnoreCase)) continue;
-                            positionRoot = cameraRoot;
-                        }
-                        else positionRoot = Path.Combine(cameraRoot, "_" + station);
-
-                        foreach (string position in Directories(positionRoot))
-                        {
-                            if (!Regex.IsMatch(Path.GetFileName(position), @"^Pos\d+$", RegexOptions.IgnoreCase)) continue;
-                            foreach (string source in Directory.EnumerateFiles(position))
-                            {
-                                string ext = Path.GetExtension(source);
-                                if (!new[] { ".jpg", ".jpeg", ".png", ".bmp" }.Contains(ext, StringComparer.OrdinalIgnoreCase)) continue;
-                                try
-                                {
-                                    UploadImage(source, ftpDirectory, archive, credential, log);
-                                }
-                                catch (Exception ex)
-                                {
-                                    log($"图片 FTP 上传失败，将重试：{source}；{ex.Message}");
-                                }
-                            }
-                        }
+                        // 同一共享目录中允许存在其他工站的图片，不重复记录为错误。
+                        if (reason != "其他工站")
+                            log($"图片命名不符合规约，文件夹：{result}，图片名字：{fileName}，原因：{reason}");
+                        continue;
+                    }
+                    try
+                    {
+                        UploadImage(source, ftpDirectory, archive, credential, log);
+                    }
+                    catch (Exception ex)
+                    {
+                        log($"图片 FTP 上传失败，将重试：{source}；{ex.Message}");
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// 图片名：yyyyMMdd_StationID_Result_SN_MMdd_HHmmss_MachineID_Position_Type_Count.ext。
+        /// 扁平共享目录包含多个工站，只接收站名和机台编号均匹配当前配置的图片。
+        /// </summary>
+        private static bool MatchesMesImageName(string fileName, string folderResult,
+            MesSetting setting, out string reason)
+        {
+            string[] parts = Path.GetFileNameWithoutExtension(fileName).Split('_');
+            if (parts.Length != 10 || parts.Any(part => string.IsNullOrWhiteSpace(part)))
+            {
+                reason = "应为10段文件名";
+                return false;
+            }
+            if (!string.Equals(parts[1], setting.StationID, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(parts[6], setting.MachineID, StringComparison.OrdinalIgnoreCase))
+            {
+                reason = "其他工站";
+                return false;
+            }
+            if (!DateTime.TryParseExact(parts[0], "yyyyMMdd", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out DateTime date) || parts[4] != date.ToString("MMdd"))
+            {
+                reason = "日期格式错误";
+                return false;
+            }
+            if (!DateTime.TryParseExact(parts[5], "HHmmss", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out _))
+            {
+                reason = "时间格式错误";
+                return false;
+            }
+            if (!string.Equals(parts[2], folderResult, StringComparison.OrdinalIgnoreCase))
+            {
+                reason = "文件名结果与文件夹不一致";
+                return false;
+            }
+            if (!string.Equals(parts[8], "Original", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(parts[8], "Detection", StringComparison.OrdinalIgnoreCase))
+            {
+                reason = "图片类型错误";
+                return false;
+            }
+            if (!int.TryParse(parts[7], out int position) || position < 0 ||
+                !int.TryParse(parts[9], out int count) || count < 1)
+            {
+                reason = "穴位或序号错误";
+                return false;
+            }
+            reason = "";
+            return true;
         }
 
         private void UploadImage(string source, string ftpDirectory, string archive,
@@ -142,10 +168,9 @@ namespace MES.Manager
             }
 
             transfer(remote, pending, credential);
-            // 各源文件独立归档，文件名保持原样；远端目录/文件名完全遵循配置。
-            string archiveDirectory = Path.Combine(archive, identity);
-            Directory.CreateDirectory(archiveDirectory);
-            string archivedFile = Path.Combine(archiveDirectory, before.Name);
+            // 远端保留原名；本地归档使用短哈希名，避免新长文件名超过 Windows 路径上限。
+            Directory.CreateDirectory(archive);
+            string archivedFile = Path.Combine(archive, identity + before.Extension.ToLowerInvariant());
             File.Copy(pending, archivedFile, true);
             File.SetLastWriteTimeUtc(archivedFile, DateTime.UtcNow);
             Directory.CreateDirectory(Path.GetDirectoryName(receipt));
@@ -194,7 +219,15 @@ namespace MES.Manager
             if (setting.PictureSaveTime <= 0) return;
             string root = ArchiveRoot(setting);
             if (!string.IsNullOrWhiteSpace(setting.PictureFilePath)) EnsureSeparate(setting.PictureFilePath, root);
-            // 仅清理本上传器创建的哈希目录，上传记录永久保留，防止清理后重新上传。
+            // 仅清理本上传器创建的哈希归档，上传记录永久保留，防止清理后重新上传。
+            foreach (string file in Directory.Exists(root) ? Directory.EnumerateFiles(root) : Enumerable.Empty<string>())
+            {
+                if (!Regex.IsMatch(Path.GetFileNameWithoutExtension(file), "^[A-F0-9]{64}$")) continue;
+                if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) == 0 &&
+                    DateTime.UtcNow - File.GetLastWriteTimeUtc(file) >= TimeSpan.FromDays(setting.PictureSaveTime))
+                    File.Delete(file);
+            }
+            // 兼容清理首版已经产生的哈希子目录。
             foreach (string directory in Directories(root))
             {
                 if (!Regex.IsMatch(Path.GetFileName(directory), "^[A-F0-9]{64}$")) continue;

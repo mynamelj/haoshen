@@ -160,16 +160,6 @@
                              Height="30" Margin="20,0,20,0" Padding="5"
                              TextAlignment="Center"
                              ToolTip="例如：\\192.168.100.1\Image，只填写共享根目录" />
-                    <TextBlock Text="图片型号（留空使用当前型号）"
-                               Margin="5" HorizontalAlignment="Center" />
-                    <TextBox Text="{Binding PictureProductName, UpdateSourceTrigger=PropertyChanged}"
-                             Height="30" Margin="20,0,20,0" Padding="5" TextAlignment="Center"
-                             ToolTip="例如 QR006；仅当相机目录型号与当前运行型号不同才填写" />
-                    <TextBlock Text="相机工位号（例如 OP1050）"
-                               Margin="5" HorizontalAlignment="Center" />
-                    <TextBox Text="{Binding PictureStationCode, UpdateSourceTrigger=PropertyChanged}"
-                             Height="30" Margin="20,0,20,0" Padding="5" TextAlignment="Center"
-                             ToolTip="匹配 Cam1_OP1050；留空时使用 MES 站名开头的 OP 编号" />
                     <TextBlock Text="已上传图片文件地址"
                                Margin="5"
                                HorizontalAlignment="Center" />
@@ -225,7 +215,7 @@
                             </Button.Content>
                         </Button>
                     </Grid>
-                    <TextBlock Text="相机序号(0=当前工位全部相机)"
+                    <TextBlock Text="相机序号（新图片命名方式不使用）"
                                Margin="5"
                                HorizontalAlignment="Center" />
                     <TextBox Text="{Binding CCDNumber}"
