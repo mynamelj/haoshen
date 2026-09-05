@@ -1,4 +1,5 @@
 using Settings;
+using Mes.Request;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -8,6 +9,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 
 namespace MES.Manager
 {
@@ -198,6 +200,12 @@ namespace MES.Manager
             long length = before.Length;
             long modified = before.LastWriteTimeUtc.Ticks;
             string remote = ftpDirectory + "/" + Uri.EscapeDataString(before.Name);
+            // 固定首次选择的目标，跨天/重启重试仍使用同一目录。
+            string destinationScope = Regex.Replace(ftpDirectory, @"/Stator/\d{6}/\d{2}/", "/Stator/");
+            string targetKey = Hash(source.ToUpperInvariant() + "\n" + length + "\n" + modified + "\n" + destinationScope);
+            string targetRecord = Path.Combine(cacheRoot, "targets", targetKey + ".target");
+            if (File.Exists(targetRecord)) remote = File.ReadAllText(targetRecord, Encoding.UTF8);
+            else SaveRecord(targetRecord, remote);
             string identity;
             using (var sha = SHA256.Create())
             {
@@ -250,6 +258,69 @@ namespace MES.Manager
             Log(log, $"上传完成标记已保存：{receipt}");
             File.Delete(pending);
             Log(log, $"全部完成：{source} → {remote}，源图片保留，暂存文件已删除");
+        }
+
+        /// <summary>根据 FTP 成功记录报 MES，不依赖源图片仍存在；成功后单独记录。</summary>
+        internal async Task ReportStationAsync(MesSetting setting,
+            Func<FileUploadModel, Task<(bool, string)>> report, Action<string> log)
+        {
+            string receipts = Path.Combine(cacheRoot, "receipts");
+            if (!Directory.Exists(receipts)) return;
+            foreach (string receipt in Directory.EnumerateFiles(receipts, "*.done"))
+            {
+                string mesReceipt = Path.ChangeExtension(receipt, ".mesdone");
+                if (File.Exists(mesReceipt)) continue;
+                try
+                {
+                    string remote = File.ReadAllText(receipt, Encoding.UTF8);
+                    var uri = new Uri(remote, UriKind.Absolute);
+                    if (uri.Scheme != Uri.UriSchemeFtp || !string.IsNullOrEmpty(uri.UserInfo))
+                        throw new InvalidDataException("FTP成功记录地址无效");
+                    int slash = remote.LastIndexOf('/');
+                    string fileName = Uri.UnescapeDataString(remote.Substring(slash + 1));
+                    string folderResult = Uri.UnescapeDataString(uri.Segments[uri.Segments.Length - 2].TrimEnd('/'));
+                    if (folderResult != "OK" && folderResult != "NG") continue;
+                    if (!MatchesMesImageName(fileName, folderResult, setting, out _)) continue;
+                    string[] parts = Path.GetFileNameWithoutExtension(fileName).Split('_');
+                    string sn = parts[string.Equals(parts[2], "CCD", StringComparison.OrdinalIgnoreCase) ? 4 : 3];
+                    var model = new FileUploadModel
+                    {
+                        Line = setting.Line, StationID = setting.StationID,
+                        MachineID = setting.MachineID, OPID = setting.OPID,
+                        SNList = new[] { new SNList { SN = sn, FileInfo = new[] { new FileInfos
+                        {
+                            FileName = fileName, FilePath = remote.Substring(0, slash + 1)
+                        } } } }
+                    };
+                    Log(log, $"开始MES图片登记：SN={sn}，FilePath={model.SNList[0].FileInfo[0].FilePath}，FileName={fileName}");
+                    var response = await report(model).ConfigureAwait(false);
+                    if (!response.Item1)
+                    {
+                        Log(log, $"MES图片登记失败，下轮仅重试MES：{fileName}；{response.Item2}");
+                        continue;
+                    }
+                    SaveRecord(mesReceipt, remote);
+                    Log(log, $"MES图片登记成功：{fileName}；{response.Item2}");
+                }
+                catch (Exception ex)
+                {
+                    Log(log, $"MES图片登记异常，下轮重试：{receipt}；{DescribeException(ex)}");
+                }
+            }
+        }
+
+        private static string Hash(string value)
+        {
+            using (var sha = SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(value))).Replace("-", "");
+        }
+
+        private static void SaveRecord(string path, string value)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string temporary = path + ".tmp";
+            File.WriteAllText(temporary, value, Encoding.UTF8);
+            File.Move(temporary, path);
         }
 
         private static IEnumerable<string> Directories(string root)

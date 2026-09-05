@@ -5,6 +5,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Threading.Tasks;
+using Mes.Request;
 
 namespace PropertyChanged
 {
@@ -137,6 +139,54 @@ internal static class SharedImageFtpUploaderTests
         foreach (string name in compatibleNames)
             Check(uploaded.Skip(beforeCcd).Any(url => url.EndsWith("/" + name)), "兼容图片上传并保留完整原名：" + name);
         Check(logs.Any(message => message.Contains("末尾型号可选")), "段数错误应提示可选型号规则");
+
+        var mesModels = new List<FileUploadModel>();
+        Func<FileUploadModel, Task<(bool, string)>> mesSuccess = model =>
+        {
+            mesModels.Add(model);
+            return Task.FromResult((true, "OK"));
+        };
+        int mesAttempts = 0;
+        uploader.ReportStationAsync(ccdSettings, model =>
+        {
+            mesAttempts++;
+            return Task.FromResult((false, "模拟MES失败"));
+        }, logs.Add).GetAwaiter().GetResult();
+        Check(mesAttempts == 4, "FTP成功后才逐张报MES，失败保留待重试记录");
+        Check(Directory.GetFiles(Path.Combine(cache, "receipts"), "*.mesdone").Length == 0, "MES失败不得写成功标记");
+        uploader.UploadStation(ccdSettings, ftp, logs.Add);
+        Check(uploaded.Count == beforeCcd + 4, "MES失败不能导致重复FTP上传");
+        // 模拟旧日期的FTP成功记录，补报必须使用记录中的地址而非今天的目录。
+        string ccdReceipt = Directory.GetFiles(Path.Combine(cache, "receipts"), "*.done")
+            .First(path => File.ReadAllText(path).EndsWith("/" + compatibleNames[0]));
+        string savedRemote = File.ReadAllText(ccdReceipt);
+        string oldRemote = savedRemote.Replace($"/Stator/{DateTime.Now:yyyyMM}/{DateTime.Now:dd}/", "/Stator/202608/01/");
+        File.WriteAllText(ccdReceipt, oldRemote);
+        foreach (string name in compatibleNames) File.Delete(Path.Combine(ccdRoot, "OK", name));
+        var restarted = new SharedImageFtpUploader(cache, transfer);
+        restarted.ReportStationAsync(ccdSettings, mesSuccess, logs.Add).GetAwaiter().GetResult();
+        Check(mesModels.Count == 4, "源图片已删除，重启后仍可补报MES");
+        Check(mesModels.All(model => model.EventID == "SN_FileUpload" && model.StationID == ccdSettings.StationID &&
+            model.MachineID == ccdSettings.MachineID && model.SNList[0].SN == "WCL12609050001"), "MES工站机台SN正确，兼容有无CCD及型号");
+        Check(mesModels.All(model => compatibleNames.Contains(model.SNList[0].FileInfo[0].FileName)), "MES保留FTP原文件名");
+        Check(mesModels.Any(model => model.SNList[0].FileInfo[0].FilePath + model.SNList[0].FileInfo[0].FileName == oldRemote), "跨天MES补报使用保存的FTP目录");
+        restarted.ReportStationAsync(ccdSettings, mesSuccess, logs.Add).GetAwaiter().GetResult();
+        Check(mesModels.Count == 4, "MES成功后不重复登记");
+
+        string failedName = ccdName.Replace("_125350_", "_125351_") + ".jpg";
+        Picture(ccdRoot, "OK\\" + failedName);
+        failing.UploadStation(ccdSettings, ftp, logs.Add);
+        restarted.ReportStationAsync(ccdSettings, mesSuccess, logs.Add).GetAwaiter().GetResult();
+        Check(mesModels.Count == 4, "FTP失败的图片不得报MES");
+        restarted.UploadStation(ccdSettings, ftp, logs.Add);
+        restarted.ReportStationAsync(ccdSettings, model =>
+        {
+            throw new IOException("模拟MES超时");
+        }, logs.Add).GetAwaiter().GetResult();
+        int ftpAfterTimeout = uploaded.Count;
+        restarted.UploadStation(ccdSettings, ftp, logs.Add);
+        restarted.ReportStationAsync(ccdSettings, mesSuccess, logs.Add).GetAwaiter().GetResult();
+        Check(mesModels.Count == 5 && uploaded.Count == ftpAfterTimeout, "MES异常后只补报MES，FTP不重复传输");
 
         settings.PictureUploadedFilePath = root;
         bool rejected = false;

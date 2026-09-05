@@ -31,6 +31,18 @@
 
 源文件始终保留。程序先复制到本地暂存，FTP 成功后本地归档并保存完成标记；失败后重试，重启后跳过已完成文件。本地清理不删除共享源图。
 
+## MES 图片登记
+
+FTP 成功记录保存完整远端地址，随后调用当前工站的 `StandAlone/SN_FileUpload`（使用现有 API 配置）。请求包含配置中的 Line、StationID、MachineID、OPID，以及从文件名提取的 SN。
+
+- `FileName`：FTP 图片完整原文件名，保留可选型号。
+- `FilePath`：实际 FTP 目录，以 `/` 结尾，例如 `ftp://服务器/Stator/202609/05/FA01/OP1071WC/Stator-01-WCC-01/OK/`，不含用户名密码。
+- FTP 成功记录为 `receipts/*.done`；MES 成功后另存 `*.mesdone`。已有 FTP 成功记录也会补报 MES。
+- MES 失败或异常时，下轮仅重试 MES；源图删除或共享目录不可访问时仍可根据记录补报。
+- `targets/*.target` 固定首次选择的 FTP 目标，跨天重试不会改成新日期目录。
+
+MES 请求超时或响应成功后本地记录写入失败，可能产生重复登记；接口端需要按 SN 和完整文件地址去重。测试使用替代 FTP/MES 回调，现场接口是否接受 FTP URL 需联调验证。
+
 ## 验证
 
 运行 `powershell -File tests/Test-SharedImageFtpUploader.ps1`。测试使用模拟目录和替代 FTP 传输函数，不访问生产服务器。

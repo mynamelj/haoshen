@@ -8,7 +8,7 @@ namespace MES.Manager
 {
     public partial class DataManager
     {
-        /// <summary>共享源图只读，按原文件名上传 FTP，不调用 MES 图片接口。</summary>
+        /// <summary>共享源图只读，FTP成功后将保存的图片地址提交MES。</summary>
         public void PictureUploadAsync()
         {
             Task.Run(async () =>
@@ -23,8 +23,9 @@ namespace MES.Manager
                         var stations = SetHelper.MesSetting.ListGroup.ToArray();
                         var ftp = SetHelper.FtpSetting;
                         Constant.ListMesMessage.ShowInfoQueue($"[图片上传] 开始扫描，本轮工站数：{stations.Length}");
-                        foreach (var station in stations)
+                        for (int stationIndex = 0; stationIndex < stations.Length; stationIndex++)
                         {
+                            var station = stations[stationIndex];
                             try
                             {
                                 uploader.UploadStation(station, ftp,
@@ -35,6 +36,11 @@ namespace MES.Manager
                                 Constant.ListMesMessage.ShowInfoQueue(
                                     $"[图片上传] 工站 {station.StationID} 扫描失败：{ex.GetType().Name}：{ex.Message}", false, "ex");
                             }
+                            // 源目录暂时不可访问时，也继续补报已经传到FTP的图片。
+                            int apiIndex = stationIndex;
+                            await uploader.ReportStationAsync(station,
+                                model => SetHelper.mesManager.FileUpLoad(model, apiIndex),
+                                message => Constant.ListMesMessage.ShowInfoQueue(message));
                         }
                         if (DateTime.UtcNow >= nextCleanup)
                         {

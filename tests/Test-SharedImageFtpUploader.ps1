@@ -13,6 +13,8 @@ $executable = Join-Path $output 'SharedImageFtpUploaderTests.exe'
     (Join-Path $repo 'MES/Manager/SharedImageFtpUploader.cs') `
     (Join-Path $repo 'MES/Settings/MesSetting.cs') `
     (Join-Path $repo 'MES/Settings/FtpSetting.cs') `
+    (Join-Path $repo 'MES/Mes/Request/BaseModel.cs') `
+    (Join-Path $repo 'MES/Mes/Request/FileUploadModel.cs') `
     (Join-Path $PSScriptRoot 'SharedImageFtpUploaderTests.cs')
 if ($LASTEXITCODE -ne 0) { throw '测试编译失败' }
 & $executable $output
