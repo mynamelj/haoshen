@@ -45,15 +45,15 @@ namespace MES.Manager
                     {
                         if (stationName.ToUpper().Contains("OP1080"))
                         {
-                            int ID = obj.Obj2Int();
-                            SN = $"XCT-QR6-1-CXTP-{ID:D3}";
-                            //SN=obj.Obj2String();
+                            //int ID = obj.Obj2Int();
+                            //SN = $"XCT-QR6-1-CXTP-{ID:D3}";
+                            SN=obj.Obj2String();
                         }
                         else
                         {
-                            int ID = obj.Obj2Int();
-                            SN = $"CSF-STA-01-MES-{ID:D3}";
-                            //SN=obj.Obj2String();
+                            //int ID = obj.Obj2Int();
+                            //SN = $"CSF-STA-01-MES-{ID:D3}";
+                            SN=obj.Obj2String();
                         }
 
                         Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到{tray_TN}_{number}为{SN}");

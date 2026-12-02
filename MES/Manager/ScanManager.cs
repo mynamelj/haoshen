@@ -58,7 +58,7 @@ namespace MES.Manager
 
                     if (scan == null)
                     {
-                        Constant.ListScanMessage.ShowInfoQueue("扫码枪初始化失败！");
+                        //Constant.ListScanMessage.ShowInfoQueue("扫码枪初始化失败！");
                         return false;
                     }
                     scan.HardWareIndex = i;
@@ -66,7 +66,7 @@ namespace MES.Manager
                     //连接扫描枪
                     if (!scan.Connect())
                     {
-                        Constant.ListScanMessage.ShowInfoQueue("扫码枪初始化失败！");
+                        //Constant.ListScanMessage.ShowInfoQueue("扫码枪初始化失败！");
                         return false;
                     }
                     scan.OnReadBar += ScanBar_OnReadBar;
@@ -78,9 +78,9 @@ namespace MES.Manager
                 Constant.ListScanMessage.ShowInfoQueue("扫码枪初始化成功！");
                 return true;
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                Constant.ListScanMessage.ShowInfoQueue(ex.ToString());
+                // 不显示扫码枪初始化失败或异常信息，按用户要求静默处理连接问题
                 return false;
             }
         }
@@ -131,6 +131,53 @@ namespace MES.Manager
 
             stationName = SetHelper.StationNumber.numberGroups[hardIndex].Name;
             //Constant.ListScanMessage.ShowInfoQueue($"{stationName} 1=>");
+            // NGInput 绑定流程已经在 ProductCheckIn 中等待扫码结果。
+            // 此处只传递扫描到的 SN，不再次触发“产品进站启动”，避免启动第二个进站流程。
+            // 该处理必须放在 RegexRule 和 SNCodeLen 判断之前，因为 NGInput 可能没有配置 SNCodeLen。
+            if (stationName != null && stationName.IndexOf("NGInput", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                string scannedSN = str.Trim();
+                if (!string.IsNullOrEmpty(scannedSN))
+                {
+                    SNCode = scannedSN;
+                    bool result1 = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"扫描材料码_{(hardIndex + 1).ToString()}", scannedSN);
+                    Constant.ListScanMessage.ShowInfoQueue($"{stationName} 已将扫描SN传递给绑定流程：{scannedSN}");
+                    Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 扫描材料码_{(hardIndex + 1).ToString()}写{scannedSN},{(result1 ? "成功" : "失败")}", true, EnumLogType.log.ToString(), result1);
+                }
+
+                return;
+            }
+
+            int bindSubFixIndex = -1;
+            int stationCount = SetHelper.IsOpen.Length;
+            if (SetHelper.StationNumber.numberGroups.Count < stationCount)
+            {
+                stationCount = SetHelper.StationNumber.numberGroups.Count;
+            }
+
+            for (int i = 0; i < stationCount; i++)
+            {
+                if (SetHelper.IsOpen[i]
+                    && string.Equals(SetHelper.StationNumber.numberGroups[i].Name, "Bind_SubFix", StringComparison.OrdinalIgnoreCase))
+                {
+                    bindSubFixIndex = i;
+                    break;
+                }
+            }
+
+            if (bindSubFixIndex >= 0 && SetHelper.NowMaterialCode.Length > bindSubFixIndex)
+            {
+                string childCarrierCode = str.Trim();
+                if (!string.IsNullOrEmpty(childCarrierCode))
+                {
+                    SetHelper.NowMaterialCode[bindSubFixIndex] = childCarrierCode;
+                    OnScanOpenBox(childCarrierCode);
+                    Constant.ListScanMessage.ShowInfoQueue(
+                        $"Bind_SubFix 已接收子托盘码：{childCarrierCode}");
+                }
+
+                return;
+            }
 
             #region 需要配置扫码规则
 
@@ -219,14 +266,16 @@ namespace MES.Manager
 
                     #region 返修上线
 
-                    else if (stationName.Contains("NG") && stationName.Contains("IO"))
+                    else if (stationName != null && stationName.IndexOf("NGInput", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
+                        // 返修工站（名称包含 NGInput）扫描处理
                         SNCode = str;
                         bool result1 = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"扫描材料码_{(hardIndex + 1).ToString()}", str.Trim());
                         Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 扫描材料码_{(hardIndex + 1).ToString()}写{str.Trim()},{(result1 ? "成功" : "失败")}", true, EnumLogType.log.ToString(), result1);
                         var x1 = Task.Run(() =>
                         {
-                            SetHelper.dataManager.Siemens_OnDataChange($"返修上线启动_{(hardIndex + 1).ToString()}", 0, 0, 10);//扫描触发
+                            // 使用产品进站触发（扫码触发方式），与其他扫码触发保持一致
+                            SetHelper.dataManager.Siemens_OnDataChange($"产品进站启动_{(hardIndex + 1).ToString()}", 0, 0, true);//扫描触发
                         });
                     }
 
@@ -276,6 +325,21 @@ namespace MES.Manager
                     {
                         Constant.ListScanMessage.ShowInfoQueue($"{stationName} 扫码长度:{str.Trim().Length} 与材料码长度:{SetHelper.MesSetting.ListGroup[hardIndex].FeedingSNCodeLen}不符,不写给PLC或触发FeedingCheck");
                     }
+                }
+            }
+            else
+            {
+                // 如果没有配置正则规则，但该扫码枪对应的是 NGInput 类型工位，也应处理返修扫码逻辑
+                if (stationName != null && stationName.IndexOf("NGInput", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    SNCode = str;
+                    bool result1 = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"扫描材料码_{(hardIndex + 1).ToString()}", str.Trim());
+                    Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 扫描材料码_{(hardIndex + 1).ToString()}写{str.Trim()},{(result1 ? "成功" : "失败")}", true, EnumLogType.log.ToString(), result1);
+                        var x1 = Task.Run(() =>
+                        {
+                            // 使用产品进站触发（扫码触发方式），与其他扫码触发保持一致
+                            SetHelper.dataManager.Siemens_OnDataChange($"产品进站启动_{(hardIndex + 1).ToString()}", 0, 0, true);//扫描触发
+                        });
                 }
             }
 

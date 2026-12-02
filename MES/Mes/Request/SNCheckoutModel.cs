@@ -71,7 +71,7 @@ namespace Mes.Request
         public CompList[] CompList { get; set; }
 
 
-        public AttrList[] Attr { get; set; }
+        public AttrList[] AttrList { get; set; }
     }
     public class AttrList
     {
@@ -100,10 +100,15 @@ namespace Mes.Request
     public static class SNCheckOutHelper
     {
         //public static SNCheckoutModel GetSNCheckoutModel(this List<DC_Info> infos, List<CompList> compLists, string SN, string carryID, int number, int outchannel)
-        public static SNCheckoutModel GetSNCheckoutModel(this List<DC_Info> infos, List<CompList> compLists, string SN, string carryID, int number, int outchannel, bool workResult, List<AttrList> attrList)
+        public static SNCheckoutModel GetSNCheckoutModel(this List<DC_Info> infos, List<CompList> compLists, string SN, string carryID, int number, int outchannel, bool workResult, int rawWorkResult, List<AttrList> attrList)
         {
             // 增加空保护：infos为null当做无不合格项
             bool hasFail = infos != null && infos.Any(x => x.Result.ToUpper() == "FAIL");
+            // 如果PLC上报的设备工作结果为2，强制视作FAIL
+            if (rawWorkResult == 2)
+            {
+                hasFail = true;
+            }
 
             List<SNInfo> sNInfos = new List<SNInfo>()
     {
@@ -112,7 +117,7 @@ namespace Mes.Request
             CompList = compLists?.ToArray() ?? Array.Empty<CompList>(),
             DC_Info = infos?.ToArray() ?? Array.Empty<DC_Info>(),
             Result = hasFail ? "FAIL" : "PASS",
-            Attr = attrList?.ToArray() ?? Array.Empty<AttrList>(),
+            AttrList = attrList?.ToArray() ?? Array.Empty<AttrList>(),
             SN = SN
         }
     };

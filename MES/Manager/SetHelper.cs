@@ -237,7 +237,11 @@ namespace MES.Manager
 
 
                 bool scanResult = scanManager.InitializeScan();
-                Constant.ListScanMessage.ShowInfoQueue("扫码枪初始化" + (scanResult ? "成功" : "失败"));
+                // 仅在初始化成功时显示成功信息；初始化失败不再显示任何“扫码枪初始化失败”日志，按用户要求静默处理
+                if (scanResult)
+                {
+                    Constant.ListScanMessage.ShowInfoQueue("扫码枪初始化成功");
+                }
 
                 bool plcResult = dataManager.InitialzePLC();
                 Constant.ListPLCMessage.ShowInfoQueue("PLC初始化" + (plcResult ? "成功" : "失败"));

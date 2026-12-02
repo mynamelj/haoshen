@@ -35,14 +35,24 @@ namespace MES.Manager
         /// <returns></returns>
         public bool ProductCheckIn(string stationNumber,
             string tray_TN = "载具码", string productSn_TN = "产品SN", string checkInResult_TN = "产品进站结果",
-            string productType_TN = "MES机型信息", string materialResult_TN = "扫描材料码结果", string materialCheckResult_TN = "检查材料合法性结果", string productTray_TN = "核对载具码结果", string materialSN_TN = "扫描材料码", string SN_TN = "精确物料SN",string MesRes = "Mes反馈滴漆后重量")
+            string productType_TN = "MES机型信息", string materialResult_TN = "扫描材料码结果", string materialCheckResult_TN = "检查材料合法性结果", string productTray_TN = "核对载具码结果", string materialSN_TN = "扫描材料码", string SN_TN = "精确物料SN",string MesRes = "Mes反馈滴漆后重量", bool forceNgOut10 = false)
         {
             bool flag = false;
+            bool isFlowRequest = checkInResult_TN == "流向申请完成" || checkInResult_TN == "滴漆流向申请完成";
             int iNumber = Convert.ToInt32(stationNumber) - 1;
             string stationName = SetHelper.StationNumber.numberGroups[iNumber].Name;
             bool isDownLineNG = false;
-            SetHelper.MesSetting.ListGroup[iNumber].StationIDNG = "stationName";
-            if (stationName.ToUpper().Contains("OP1030") && string.IsNullOrEmpty(productSn_TN))
+            if (!forceNgOut10)
+            {
+                SetHelper.MesSetting.ListGroup[iNumber].StationIDNG = "stationName";
+            }
+            if (forceNgOut10)
+            {
+                SetHelper.MesSetting.ListGroup[iNumber].StationIDNG = "NGOut_10";
+                SetHelper.MesSetting.ListGroup[iNumber].MachineIDNG = "Stator-01-NGI-10";
+                isDownLineNG = true;
+            }
+            else if (stationName.ToUpper().Contains("OP1030") && string.IsNullOrEmpty(productSn_TN))
             {
                 SetHelper.MesSetting.ListGroup[iNumber].StationIDNG = "NGOut_1";
                 SetHelper.MesSetting.ListGroup[iNumber].MachineIDNG = "Stator-01-NGI-01";
@@ -116,11 +126,14 @@ namespace MES.Manager
                 string snCode = "";
                 //PLC触发的NG上线工位SN码和载具码都需要进站上传
                 string snCore = "";
+                bool isNgInputStation = stationName.StartsWith("NGInput", StringComparison.OrdinalIgnoreCase);
+                bool ngInputUseCarrierCheckIn = false;
+                bool useBatchMaterialFeedingCheck = stationName.ToUpper().Contains("OP1280") || stationName.ToUpper().Contains("OP1300");
 
 
                 #region MES扫码枪，扫描产品进站
 
-                if (SetHelper.MesSetting.ListGroup[iNumber].SNCodeLen > 0)
+                if (SetHelper.MesSetting.ListGroup[iNumber].SNCodeLen > 0 && !isNgInputStation)
                 {
                     //精追码弹窗打开时，不触发扫码进站
                     if (SetHelper.IsOpen[iNumber] && SetHelper.MesSetting.ListGroup[iNumber].ScanMaterialCount > 0)
@@ -134,7 +147,7 @@ namespace MES.Manager
 
                     #region 如果是扫码进站，先判断是否需要FeedingCheck校验这个SN码即产品条码
 
-                    if (SetHelper.MesSetting.ListGroup[iNumber].FeedingSNCodeLen > 0)
+                    if (SetHelper.MesSetting.ListGroup[iNumber].FeedingSNCodeLen > 0 && !useBatchMaterialFeedingCheck)
                     {
                         (bool, string, string, string) response0 = SetHelper.mesManager.FeedingCheck(snCode.GetFeedingCheck(iNumber), iNumber).Result;
                         SetHelper.resultModel[iNumber].Result1 = response0.Item1 ? "OK" : "NG";
@@ -155,7 +168,7 @@ namespace MES.Manager
                            });
                             bool result0 = false;
                             //直接给PLC进站失败信号，重新扫码
-                            WriteOp1331FlowResult(stationName, stationNumber, 2, true);
+                            if (!isFlowRequest) WriteOp1331FlowResult(stationName, stationNumber, 2, true);
                             result0 = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 2);
                             Constant.ListPLCMessage.ShowInfoQueue($"{stationName} {snCode}--{stationName} {checkInResult_TN}_{stationNumber}写{2}{(result0 ? "成功" : "失败")}");
                             return flag;
@@ -248,15 +261,15 @@ namespace MES.Manager
                         {
                             if (stationName.ToUpper().Contains("OP1070") || stationName.ToUpper().Contains("OP1071"))
                             {
-                                //carryID = obj.Obj2String();
-                                int ID = obj.Obj2Int();
-                                carryID = $"XCT-QR6-1-CXTP-{ID:D3}";
+                                carryID = obj.Obj2String();
+                                //int ID = obj.Obj2Int();
+                                //carryID = $"XCT-QR6-1-CXTP-{ID:D3}";
                             }
                             else
                             {
-                                //carryID = obj.Obj2String();
-                                int ID = obj.Obj2Int();
-                                carryID = $"CSF-STA-01-MES-{ID:D3}";
+                                carryID = obj.Obj2String();
+                                //int ID = obj.Obj2Int();
+                                //carryID = $"CSF-STA-01-MES-{ID:D3}";
                             }
                         }
                         Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到{tray_TN}_{stationNumber}为{carryID}");
@@ -301,20 +314,199 @@ namespace MES.Manager
                     }
                 }
 
+                //2026.10.8新增返修上线工站进站进行选择绑定选项
                 #endregion 是否为NG上下线工位
 
-                #region 批追工位是否已经上料
+                // 如果是 NGInput 系列返修工站，弹出选项：绑定 或 进站
+                try
+                {
+                    if (isNgInputStation)
+                    {
+                    // 在 UI 线程同步弹出自定义选择窗口
+                        bool bindChosen = Application.Current.Dispatcher.Invoke(() =>
+                        {
+                            var win = new RepairChoiceWindow($"{stationName} 为返修进站，请选择操作：");
+                            var dr = win.ShowDialog();
+                            // DialogResult true -> 绑定；false 或 null -> 进站
+                            return dr == true;
+                        });
 
+                        if (bindChosen)
+                        {
+                            // 选择绑定流程：弹出扫码窗口，等待扫描SN
+                            // 清空上次扫描
+                            ScanManager.SNCode = "";
+                            Application.Current.Dispatcher.Invoke(() =>
+                            {
+                                if (IsOP1010ViewOpen)
+                                {
+                                    op1010View.Close();
+                                }
+                                op1010View = new OP1010View("等待扫描SN码用于绑定", $"{stationName} 请扫码绑定产品SN");
+                                op1010View.Show();
+                                IsOP1010ViewOpen = true;
+                            });
+
+
+                            // 绑定失败后继续扫码，直到 MES 返回绑定成功
+                            while (true)
+                            {
+                                // 等待扫描结果（没有超时）
+                                while (string.IsNullOrEmpty(ScanManager.SNCode))
+                                {
+                                    Thread.Sleep(200);
+                                }
+
+                                string scannedSN = ScanManager.SNCode.Trim();
+                                ScanManager.SNCode = "";
+
+                                // 直接使用扫码SN调用绑定接口，避免PLC写入后立即回读为空
+                                bool writeSnOk = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{productSn_TN}_{stationNumber}", scannedSN);
+                                Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 写入扫描SN到{productSn_TN}_{stationNumber} {scannedSN},{(writeSnOk ? "成功" : "失败")}");
+
+                                bool bindResult = SNCarrierBind(EnumBindType.Bind, stationNumber, tray_TN, productSn_TN, checkInResult_TN, scannedSN);
+                                if (bindResult)
+                                {
+                                    Application.Current.Dispatcher.Invoke(() =>
+                                    {
+                                        if (IsOP1010ViewOpen && op1010View != null)
+                                        {
+                                            op1010View.Close();
+                                            IsOP1010ViewOpen = false;
+                                        }
+                                    });
+
+                                    SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 1);
+                                    Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 绑定成功，写{checkInResult_TN}_{stationNumber}=1");
+
+                                    // 绑定成功后，补齐正常进站流程返回给PLC的机型和状态信号
+                                    if (!string.IsNullOrEmpty(productType_TN))
+                                    {
+                                        int productType = SetHelper.NowProduct?.ProductID ?? 0;
+                                        bool productTypeWriteResult = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{productType_TN}_{stationNumber}", productType);
+                                        Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 绑定成功，写{productType_TN}_{stationNumber}为{productType}{(productTypeWriteResult ? "成功" : "失败")}");
+                                    }
+
+                                    if (!string.IsNullOrEmpty(productTray_TN))
+                                    {
+                                        bool trayResultWrite = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{productTray_TN}_{stationNumber}", 1);
+                                        Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 绑定成功，写{productTray_TN}_{stationNumber}=1{(trayResultWrite ? "成功" : "失败")}");
+                                    }
+
+                                    return true;
+                                }
+
+                                Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 绑定失败，请重新扫描SN");
+                            }
+                        }
+                        else
+                        {
+                            // 选择直接进站，继续后续流程
+                            Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 选择直接进站");
+                            // NGInput 的“进站”选项必须使用PLC读取的载具码调用SN_CheckIN
+                            ngInputUseCarrierCheckIn = true;
+                            snCode = carryID;
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 处理返修选择异常：{ex.Message}");
+                }
+               
+
+                #region 批追工位是否已经上料
+                //2026.9.19 新增1280滴漆和1300涂覆进站前的物料校验  失败则不允许触发进站
+                bool requiresMaterialFeedingCheck = stationName.ToUpper().Contains("OP1280") || stationName.ToUpper().Contains("OP1300");
+                string materialFeedingCheckFailure = "";
+                string materialFeedingCheckWarning = "";
                 if (SetHelper.MesSetting.ListGroup[iNumber].BatchMaterialCount > 0)
                 {
                     ObservableCollection<MaterailModel> materails = SetHelper.ReadSys<ObservableCollection<MaterailModel>>(SetHelper.materialpath);
                     if (materails.Count < SetHelper.MesSetting.ListGroup[iNumber].BatchMaterialCount)
                     {
-                        WriteOp1331FlowResult(stationName, stationNumber, 2, true);
+                        if (!isFlowRequest) WriteOp1331FlowResult(stationName, stationNumber, 2, true);
                         var result0 = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 2);
                         Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 存在批次物料未上料,应当上批次料:{SetHelper.MesSetting.ListGroup[iNumber].BatchMaterialCount},实际上料:{materails.Count},请继续上料");
                         return flag;
                     }
+                }
+
+                if (requiresMaterialFeedingCheck && SetHelper.MaterailOnLineList != null)
+                {
+                    ObservableCollection<MaterailModel> feedingMaterials = new ObservableCollection<MaterailModel>();
+                    foreach (MaterailModel material in SetHelper.MaterailOnLineList)
+                    {
+                        if (material.LocationNo == stationName && !string.IsNullOrWhiteSpace(material.GlueCode))
+                        {
+                            feedingMaterials.Add(material);
+                        }
+                    }
+
+                    if (feedingMaterials.Count == 0 && Regex.IsMatch(stationName, @"^OP1280DripPaint\.[2-8]$", RegexOptions.IgnoreCase))
+                    {
+                        foreach (MaterailModel material in SetHelper.MaterailOnLineList)
+                        {
+                            if (material.LocationNo == "OP1280DripPaint.1" && !string.IsNullOrWhiteSpace(material.GlueCode))
+                            {
+                                feedingMaterials.Add(material);
+                            }
+                        }
+
+                        if (feedingMaterials.Count > 0)
+                        {
+                            Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 未上料，使用OP1280DripPaint.1的物料码进行FeedingCheck");
+                        }
+                    }
+
+                    foreach (MaterailModel material in feedingMaterials)
+                    {
+
+                        (bool, string, string, string) materialResponse = SetHelper.mesManager.FeedingCheck(
+                            material.GlueCode.GetFeedingCheck(iNumber), iNumber).Result;
+                        string materialMsg = $"{stationName} 物料码:{material.GlueCode}--FeedingCheck结果:{materialResponse.Item1},\r\n\r\nMES反馈的消息：{materialResponse.Item2}\r\n\r\nMES反馈完整消息：{materialResponse.Item3}";
+                        Constant.ListMesMessage.ShowInfoQueue(materialMsg);
+                        if (!materialResponse.Item1)
+                        {
+                            materialFeedingCheckFailure = materialMsg;
+                            break;
+                        }
+                        if (materialResponse.Item2.Contains("保质期不足三天") || materialResponse.Item2.Contains("保质期不足3天"))
+                        {
+                            materialFeedingCheckWarning += materialMsg + "\r\n\r\n";
+                        }
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(materialFeedingCheckFailure))
+                {
+                    Application.Current.Dispatcher.BeginInvoke(() =>
+                    {
+                        if (SetHelper.IsMsgWindowOpen)
+                        {
+                            popupWindow.Close();
+                        }
+                        popupWindow = new PopupWindow(materialFeedingCheckFailure);
+                        popupWindow.Show();
+                    });
+
+                    if (!isFlowRequest) WriteOp1331FlowResult(stationName, stationNumber, 2, true);
+                    bool materialCheckResult = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 2);
+                    Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 批次物料FeedingCheck失败，{checkInResult_TN}_{stationNumber}写2{(materialCheckResult ? "成功" : "失败")}");
+                    return flag;
+                }
+
+                if (!string.IsNullOrEmpty(materialFeedingCheckWarning))
+                {
+                    Application.Current.Dispatcher.BeginInvoke(() =>
+                    {
+                        if (SetHelper.IsMsgWindowOpen)
+                        {
+                            popupWindow.Close();
+                        }
+                        popupWindow = new PopupWindow(materialFeedingCheckWarning + "物料保质期不足三天，请尽快使用。");
+                        popupWindow.Show();
+                    });
                 }
 
                 #endregion 批追工位是否已经上料
@@ -349,7 +541,12 @@ namespace MES.Manager
                 {
                     response = SetHelper.mesManager.CheckIn(carryID.GetheckInModel(iNumber, snCore, isDownLine, isDownLineNG), iNumber).Result;
                 }
-                else if ( stationName.ToUpper().Contains("OP1270") || stationName.ToUpper().Contains("OP1271") || stationName.ToUpper().Contains("OP1280") || stationName.ToUpper().Contains("OP1281") || stationName.ToUpper().Contains("OP1290") || stationName.ToUpper().Contains("OP1300") || stationName.ToUpper().Contains("OP1310") || stationName.ToUpper().Contains("OP1320") || stationName == "OP1260StatorIn")
+                else if (ngInputUseCarrierCheckIn)
+                {
+                    // NGInput选择“进站”：载具码同时作为SN_CheckIN的SN和CarrierID
+                    response = SetHelper.mesManager.CheckIn(carryID.GetheckInModel(iNumber, carryID, isDownLine, isDownLineNG), iNumber).Result;
+                }
+                else if ( stationName.ToUpper().Contains("OP1270") || stationName.ToUpper().Contains("OP1271") || stationName.ToUpper().Contains("OP1280") || stationName.ToUpper().Contains("OP1281") || stationName.ToUpper().Contains("OP1290") || stationName.ToUpper().Contains("OP1300") || stationName.ToUpper().Contains("OP1310") || stationName.ToUpper().Contains("OP1320") || stationName.ToUpper().Contains("OP1400OIL") || stationName == "OP1260StatorIn")
                 {
                     response = SetHelper.mesManager.CheckIn(carryID.GetheckInModel(iNumber, snCode, isDownLine, isDownLineNG), iNumber).Result;
                 }
@@ -418,7 +615,7 @@ namespace MES.Manager
                         {
                             //给plc发1
                             checkInResult = 1;
-                            WriteOp1331FlowResult(stationName, stationNumber, 1, true);
+                            if (!isFlowRequest) WriteOp1331FlowResult(stationName, stationNumber, 1, true);
                             bool Nresult = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 1);
                             Constant.ListPLCMessage.ShowInfoQueue($"{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {carryID}--{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {checkInResult_TN}_{stationNumber}写1{(Nresult ? "成功" : "失败")}");
                             return true;
@@ -431,7 +628,7 @@ namespace MES.Manager
                                 {
                                     //给PLC发3
                                     checkInResult = 3;
-                                    WriteOp1331FlowResult(stationName, stationNumber, 3, true);
+                                    if (!isFlowRequest) WriteOp1331FlowResult(stationName, stationNumber, 3, true);
                                     bool Nresult = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 3);
                                     Constant.ListPLCMessage.ShowInfoQueue($"{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {carryID}--{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {checkInResult_TN}_{stationNumber}写3{(Nresult ? "成功" : "失败")}");
                                     return true;
@@ -440,7 +637,7 @@ namespace MES.Manager
                                 {
                                     //给PLC发1
                                     checkInResult = 1;
-                                    WriteOp1331FlowResult(stationName, stationNumber, 1, true);
+                                    if (!isFlowRequest) WriteOp1331FlowResult(stationName, stationNumber, 1, true);
                                     bool Nresult = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 1);
                                     Constant.ListPLCMessage.ShowInfoQueue($"{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {carryID}--{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {checkInResult_TN}_{stationNumber}写1{(Nresult ? "成功" : "失败")}");
                                     return true;
@@ -451,7 +648,7 @@ namespace MES.Manager
                             {
                                 //给PLC发3
                                 checkInResult = 3;
-                                WriteOp1331FlowResult(stationName, stationNumber, 3, true);
+                                if (!isFlowRequest) WriteOp1331FlowResult(stationName, stationNumber, 3, true);
                                 bool Nresult = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 3);
                                 Constant.ListPLCMessage.ShowInfoQueue($"{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {carryID}--{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {checkInResult_TN}_{stationNumber}写3{(Nresult ? "成功" : "失败")}");
                                 return true;
@@ -460,7 +657,7 @@ namespace MES.Manager
                             {
                                 //给PLC发3
                                 checkInResult = 3;
-                                WriteOp1331FlowResult(stationName, stationNumber, 3, true);
+                                if (!isFlowRequest) WriteOp1331FlowResult(stationName, stationNumber, 3, true);
                                 bool Nresult = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 3);
                                 Constant.ListPLCMessage.ShowInfoQueue($"{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {carryID}--{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {checkInResult_TN}_{stationNumber}写3{(Nresult ? "成功" : "失败")}");
                                 return true;
@@ -469,7 +666,7 @@ namespace MES.Manager
                             {
                                 //给plc发2
                                 checkInResult = 2;
-                                WriteOp1331FlowResult(stationName, stationNumber, 2, true);
+                                if (!isFlowRequest) WriteOp1331FlowResult(stationName, stationNumber, 2, true);
                                 bool Nresult = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 2);
                                 Constant.ListPLCMessage.ShowInfoQueue($"{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {carryID}--{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {checkInResult_TN}_{stationNumber}写2{(Nresult ? "成功" : "失败")}");
                                 return true;
@@ -478,7 +675,7 @@ namespace MES.Manager
                             {
                                 //给plc发2
                                 checkInResult = 2;
-                                WriteOp1331FlowResult(stationName, stationNumber, 2, true);
+                                if (!isFlowRequest) WriteOp1331FlowResult(stationName, stationNumber, 2, true);
                                 bool Nresult = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", 2);
                                 Constant.ListPLCMessage.ShowInfoQueue($"{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {carryID}--{SetHelper.MesSetting.ListGroup[iNumber].StationIDNG} {checkInResult_TN}_{stationNumber}写2{(Nresult ? "成功" : "失败")}");
                                 return true;
@@ -678,7 +875,10 @@ namespace MES.Manager
                    });
                 }
                 //result = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", checkInResult);
-                WriteOp1331FlowResult(stationName, stationNumber, checkInResult, true);
+                if (checkInResult_TN == "产品进站结果")
+                {
+                    if (!isFlowRequest) WriteOp1331FlowResult(stationName, stationNumber, checkInResult, true);
+                }
                 result = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{checkInResult_TN}_{stationNumber}", InResult);
                 Constant.ListPLCMessage.ShowInfoQueue($"{stationName} {carryID}--{stationName} {checkInResult_TN}_{stationNumber}写{InResult}{(result ? "成功" : "失败")}");
                 flag = response.Item1;

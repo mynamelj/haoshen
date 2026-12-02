@@ -44,7 +44,12 @@ namespace Mes.Request
     {
         public static CarrierBindModel GetCarrierBindModel(this string CarrierID, int number, EnumBindType BindType, string SN = "", string bindtypy = "")
         {
-            if (SetHelper.MesSetting.ListGroup[number].StationID.ToUpper().Contains("OP1110") || SetHelper.MesSetting.ListGroup[number].StationID.ToUpper().Contains("OP1200") || SetHelper.MesSetting.ListGroup[number].StationID.ToUpper().Contains("OP1331"))
+            string stationID = SetHelper.MesSetting.ListGroup[number].StationID.ToUpper();
+            if (stationID.Contains("BIND_SUBFIX"))
+            {
+                bindtypy = "bindTopcarrier";
+            }
+            else if (stationID.Contains("OP1110") || stationID.Contains("OP1200") || stationID.Contains("OP1331"))
             {
                 bindtypy = "bindtray";
             }

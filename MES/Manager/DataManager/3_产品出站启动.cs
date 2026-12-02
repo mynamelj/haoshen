@@ -41,6 +41,16 @@ namespace MES.Manager
             int iNumber = Convert.ToInt32(number) - 1;
 
             string stationName = SetHelper.StationNumber.numberGroups[iNumber].Name;
+            string upperStationName = stationName.ToUpperInvariant();
+            bool useLocalQualityResult = upperStationName.Contains("OP1260")
+                || upperStationName.Contains("OP1270")
+                || upperStationName.Contains("OP1271")
+                || upperStationName.Contains("OP1280")
+                || upperStationName.Contains("OP1281")
+                || upperStationName.Contains("OP1290")
+                || upperStationName.Contains("OP1300")
+                || upperStationName.Contains("OP1310")
+                || upperStationName.Contains("OP1320");
 
             bool flag = false;
             object obj = new object();
@@ -119,10 +129,13 @@ namespace MES.Manager
                     Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读{productSn_TN}失败");
                 }
                 //6.26新增读取工作结果
+                int rawWorkResultInt = 0;
                 if (SetHelper.siemens.ReadItem(PLCGroupName.ReadGroup, $"{workresult}_{number}", ref obj))
                 {
+                    // 保留原始整数值以便决定是否强制FAIL
+                    rawWorkResultInt = obj.Obj2Int();
                     workResult = obj.ObjToBool();
-                    Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到{workresult}_{number}为{workResult}");
+                    Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到{workresult}_{number}为{rawWorkResultInt}");
                 }
                 else
                 {
@@ -138,15 +151,15 @@ namespace MES.Manager
                     {
                         if (stationName.ToUpper().Contains("OP1070") || stationName.ToUpper().Contains("OP1071"))
                         {
-                            //carryID = obj.Obj2String();
-                            int ID = obj.Obj2Int();
-                            carryID = $"XCT-QR6-1-CXTP-{ID:D3}";
+                            carryID = obj.Obj2String();
+                            //int ID = obj.Obj2Int();
+                            //carryID = $"XCT-QR6-1-CXTP-{ID:D3}";
                         }
                         else
                         {
-                            //carryID = obj.Obj2String();
-                            int ID = obj.Obj2Int();
-                            carryID = $"CSF-STA-01-MES-{ID:D3}";
+                            carryID = obj.Obj2String();
+                            //int ID = obj.Obj2Int();
+                            //carryID = $"CSF-STA-01-MES-{ID:D3}";
                         }
 
                     }
@@ -175,6 +188,7 @@ namespace MES.Manager
                 List<DC_Info> dcInfoList = new List<DC_Info>();
                 List<CompList> compList = new List<CompList>();
                 List<AttrList> attrList = new List<AttrList>();
+                bool localQualityPassed = true;
 
                 //string json = File.ReadAllText(SetHelper.materialpath);
                 ObservableCollection<MaterailModel> materails = SetHelper.ReadSys<ObservableCollection<MaterailModel>>(SetHelper.materialpath);
@@ -185,10 +199,10 @@ namespace MES.Manager
                 {
                     if (SetHelper.siemens.ReadItem(PLCGroupName.ReadGroup, $"preheat-time2_{number}", ref obj))
                     {
-                        string attr_Key = obj.Obj2String();
-                        Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到preheat-time2_{number}为{attr_Key}");
-                        dcInfoList.Add(new DC_Info() { Item = $"preheat-time2", Value = attr_Key,Result="PASS"});
-                        if (string.IsNullOrEmpty(attr_Key))
+                        string attr_Value = obj.Obj2String();
+                        Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到preheat-time2_{number}为{attr_Value}");
+                        attrList.Add(new AttrList() { Attr_Key = "preheat-time2", Attr_Value = attr_Value });
+                        if (string.IsNullOrEmpty(attr_Value))
                         {
                             Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读preheat-time2_{number}为空");
                             return flag;
@@ -199,10 +213,10 @@ namespace MES.Manager
                 {
                     if (SetHelper.siemens.ReadItem(PLCGroupName.ReadGroup, $"curing-time_{number}", ref obj))
                     {
-                        string attr_Key = obj.Obj2String();
-                        Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到curing-time_{number}为{attr_Key}");
-                        dcInfoList.Add(new DC_Info() { Item = $"curing-time1", Value = attr_Key,Result="PASS" });
-                        if (string.IsNullOrEmpty(attr_Key))
+                        string attr_Value = obj.Obj2String();
+                        Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到curing-time_{number}为{attr_Value}");
+                        attrList.Add(new AttrList() { Attr_Key = "curing-time1", Attr_Value = attr_Value });
+                        if (string.IsNullOrEmpty(attr_Value))
                         {
                             Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读curing-time_{number}为空");
                             return flag;
@@ -213,10 +227,10 @@ namespace MES.Manager
                 {
                     if (SetHelper.siemens.ReadItem(PLCGroupName.ReadGroup, $"curing-time_{number}", ref obj))
                     {
-                        string attr_Key = obj.Obj2String();
-                        Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到curing-time_{number}为{attr_Key}");
-                        dcInfoList.Add(new DC_Info() { Item = $"curing-time2", Value = attr_Key,Result="PASS" });
-                        if (string.IsNullOrEmpty(attr_Key))
+                        string attr_Value = obj.Obj2String();
+                        Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到curing-time_{number}为{attr_Value}");
+                        attrList.Add(new AttrList() { Attr_Key = "curing-time2", Attr_Value = attr_Value });
+                        if (string.IsNullOrEmpty(attr_Value))
                         {
                             Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读curing-time_{number}为空");
                             return flag;
@@ -227,10 +241,10 @@ namespace MES.Manager
                 {
                     if (SetHelper.siemens.ReadItem(PLCGroupName.ReadGroup, $"heating-time_{number}", ref obj))
                     {
-                        string attr_Key = obj.Obj2String();
-                        Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到heating-time_{number}为{attr_Key}");
-                        dcInfoList.Add(new DC_Info() { Item = $"heating-time2", Value = attr_Key,Result="PASS" });
-                        if (string.IsNullOrEmpty(attr_Key))
+                        string attr_Value = obj.Obj2String();
+                        Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到heating-time_{number}为{attr_Value}");
+                        attrList.Add(new AttrList() { Attr_Key = "heating-time2", Attr_Value = attr_Value });
+                        if (string.IsNullOrEmpty(attr_Value))
                         {
                             Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读heating-time_{number}为空");
                             return flag;
@@ -238,10 +252,10 @@ namespace MES.Manager
                     }
                     if (SetHelper.siemens.ReadItem(PLCGroupName.ReadGroup, $"cooling-time_{number}", ref obj))
                     {
-                        string attr_Key = obj.Obj2String();
-                        Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到cooling-time_{number}为{attr_Key}");
-                        dcInfoList.Add(new DC_Info() { Item = $"cooling-time1", Value = attr_Key,Result="PASS" });
-                        if (string.IsNullOrEmpty(attr_Key))
+                        string attr_Value = obj.Obj2String();
+                        Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到cooling-time_{number}为{attr_Value}");
+                        attrList.Add(new AttrList() { Attr_Key = "cooling-time1", Attr_Value = attr_Value });
+                        if (string.IsNullOrEmpty(attr_Value))
                         {
                             Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读cooling-time_{number}为空");
                             return flag;
@@ -252,10 +266,10 @@ namespace MES.Manager
                 {
                     if (SetHelper.siemens.ReadItem(PLCGroupName.ReadGroup, $"cooling-time_{number}", ref obj))
                     {
-                        string attr_Key = obj.Obj2String();
-                        Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到cooling-time_{number}为{attr_Key}");
-                        dcInfoList.Add(new DC_Info() { Item = $"cooling-time2", Value = attr_Key,Result="PASS" });
-                        if (string.IsNullOrEmpty(attr_Key))
+                        string attr_Value = obj.Obj2String();
+                        Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到cooling-time_{number}为{attr_Value}");
+                        attrList.Add(new AttrList() { Attr_Key = "cooling-time2", Attr_Value = attr_Value });
+                        if (string.IsNullOrEmpty(attr_Value))
                         {
                             Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读cooling-time_{number}为空");
                             return flag;
@@ -503,6 +517,8 @@ namespace MES.Manager
 
 #endregion 读取产品需要上传MES的数据
 
+                localQualityPassed = !dcInfoList.Exists(x => string.Equals(x.Result, "Fail", StringComparison.OrdinalIgnoreCase));
+
                 #region 获取compList物料信息 放批次号及使用的数量
 
                 if (materails != null && materails.Count > 0)
@@ -628,13 +644,13 @@ namespace MES.Manager
                 //(bool, string, SN_InfoItem[], string) response = SetHelper.mesManager.CheckOut(dcInfoList.GetSNCheckoutModel(compList, SN, carryID, iNumber, 0, GZsn), iNumber).Result;
                 if (stationName.ToUpper().Contains("OP1070") || stationName.ToUpper().Contains("OP1270") || stationName.ToUpper().Contains("OP1290") || stationName.ToUpper().Contains("OP1310") || stationName.ToUpper().Contains("OP1320"))
                 {
-                    response = SetHelper.mesManager.CheckOut(dcInfoList.GetSNCheckoutModel(compList, carryID, carryID, iNumber, 0, workResult, attrList), iNumber).Result;
+                    response = SetHelper.mesManager.CheckOut(dcInfoList.GetSNCheckoutModel(compList, carryID, carryID, iNumber, 0, workResult, rawWorkResultInt, attrList), iNumber).Result;
                     //response = SetHelper.mesManager.CheckOut(dcInfoList.GetSNCheckoutModel(compList, carryID, carryID, iNumber, 0), iNumber).Result;
 
                 }
                 else
                 {
-                    response = SetHelper.mesManager.CheckOut(dcInfoList.GetSNCheckoutModel(compList, SN, carryID, iNumber, 0, workResult, attrList), iNumber).Result;
+                    response = SetHelper.mesManager.CheckOut(dcInfoList.GetSNCheckoutModel(compList, SN, carryID, iNumber, 0, workResult, rawWorkResultInt, attrList), iNumber).Result;
                     //response = SetHelper.mesManager.CheckOut(dcInfoList.GetSNCheckoutModel(compList, SN, carryID, iNumber, 0), iNumber).Result;
 
                 }
@@ -652,7 +668,22 @@ namespace MES.Manager
                 checkOutResult = response.Item1 ? 1 : 2;
                 //checkOutResult = 1;
 
-                SetHelper.resultModel[iNumber].Result3 = response.Item1 ? "OK" : "NG";
+                bool mesReturnedAlarm = false;
+                try
+                {
+                    mesReturnedAlarm = string.Equals(JObject.Parse(response.Item4)?["Result"]?.ToString(), "Alarm", StringComparison.OrdinalIgnoreCase);
+                }
+                catch (Exception ex)
+                {
+                    Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 解析 MES 出站返回结果失败：{ex.Message}");
+                }
+                bool insufficientDeduction = response.Item2?.Contains("上料数量不够扣料") == true;
+                bool mesCheckoutPassed = response.Item1 || mesReturnedAlarm;
+                bool combinedQualityPassed = localQualityPassed && mesCheckoutPassed;
+
+                SetHelper.resultModel[iNumber].Result3 = useLocalQualityResult
+                    ? (combinedQualityPassed ? "OK" : "NG")
+                    : (response.Item1 ? "OK" : "NG");
                 //SetHelper.resultModel[iNumber].Result3 = "OK";
                 //SetHelper.resultModel[iNumber].Result2 = "PASS";
 
@@ -661,31 +692,32 @@ namespace MES.Manager
                 #endregion 数据上传MES
 
                 #region 写出站完成
-
-                // 20250417 增加物料不足预警及报警功能  //李昕 4月29日 修改：原来先判断物料不足再判断物料不足预警，现在将顺序颠倒
-                if (response.Item2.Contains("物料不足") && response.Item2.Contains("预警"))
+                //2026.9.14 修改出站物料不足和物料报警的处理逻辑，物料不足报警为NG，物料报警为OK
+                if (insufficientDeduction)
                 {
-                    checkOutResult = 3;
+                    checkOutResult = 2;
+                    SetHelper.resultModel[iNumber].Result3 = "NG";
                     Application.Current.Dispatcher.BeginInvoke(() =>
                    {
-                       if (!MaterialWarnView.IsOpened)
+                        if (!MaterialAlarmView.IsOpened)
                        {
-                           materialWarnView = new MaterialWarnView("");
-                           materialWarnView.Msg = msg;
-                           materialWarnView.Show();
+                            materialAlarmView = new MaterialAlarmView("");
+                            materialAlarmView.Msg = msg;
+                            materialAlarmView.Show();
                        }
                        else
                        {
-                           materialWarnView.Close();
-                           materialWarnView = new MaterialWarnView("");
-                           materialWarnView.Msg = msg;
-                           materialWarnView.Show();
+                            materialAlarmView.Close();
+                            materialAlarmView = new MaterialAlarmView("");
+                            materialAlarmView.Msg = msg;
+                            materialAlarmView.Show();
                        }
                    });
                 }
-                else if (response.Item2.Contains("物料不足"))
+                else if (mesReturnedAlarm)
                 {
-                    checkOutResult = 4;
+                    checkOutResult = useLocalQualityResult && !localQualityPassed ? 2 : 1;
+                    SetHelper.resultModel[iNumber].Result3 = checkOutResult == 1 ? "OK" : "NG";
                     Application.Current.Dispatcher.BeginInvoke(() =>
                    {
                        if (!MaterialAlarmView.IsOpened)
@@ -702,6 +734,10 @@ namespace MES.Manager
                            materialAlarmView.Show();
                        }
                    });
+                }
+                else if (useLocalQualityResult)
+                {
+                    checkOutResult = combinedQualityPassed ? 1 : 2;
                 }
 
                 bool result = false;

@@ -425,9 +425,12 @@ namespace MES.VM
 
             var light = LightNumber < 1 ? 1 : LightNumber;
             var response = await SetHelper.mesManager.CompSNCheckout(GlueCode.GetCompSNCheckout(iNumber, light), iNumber);
-            if (response.Item1)
+            bool expiryWarning = !response.Item1 && (response.Item2.Contains("保质期不足三天") || response.Item2.Contains("保质期不足3天"));
+            if (response.Item1 || expiryWarning)
             {
-                ErrorMsg = $"{GlueCode}:{MaterialNameNo}上料成功！{DateTime.Now}\r\n\r\nMES返回信息: {response.Item2}";
+                ErrorMsg = expiryWarning
+                    ? $"{GlueCode}:{MaterialNameNo}上料成功，但物料保质期不足三天！{DateTime.Now}\r\n\r\nMES返回信息: {response.Item2}"
+                    : $"{GlueCode}:{MaterialNameNo}上料成功！{DateTime.Now}\r\n\r\nMES返回信息: {response.Item2}";
                 Color = Brushes.Green;
 
                 string dateTime = System.DateTime.Now.ToString();//扫码时间
@@ -467,6 +470,11 @@ namespace MES.VM
                 //{
                 SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"{MaterialNameNo}开箱_{(iNumber + 1)}", true);
                 //}
+
+                if (expiryWarning)
+                {
+                    MessageBox.Show($"物料已上料，但MES提示：{response.Item2}", "保质期预警", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
 
             }
             else

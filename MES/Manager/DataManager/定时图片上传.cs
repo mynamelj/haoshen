@@ -15,14 +15,14 @@ namespace MES.Manager
             {
                 var uploader = new SharedImageFtpUploader();
                 DateTime nextCleanup = DateTime.MinValue;
-                Constant.ListMesMessage.ShowInfoQueue("[图片上传] 后台任务已启动，每3秒扫描一次");
+                Constant.ListMesMessage.ShowInfoQueue("[图片上传] 后台任务已启动，每轮结束后等待15秒再扫描");
                 while (true)
                 {
                     try
                     {
                         var stations = SetHelper.MesSetting.ListGroup.ToArray();
                         var ftp = SetHelper.FtpSetting;
-                        Constant.ListMesMessage.ShowInfoQueue($"[图片上传] 开始扫描，本轮工站数：{stations.Length}");
+                        //Constant.ListMesMessage.ShowInfoQueue($"[图片上传] 开始扫描，本轮工站数：{stations.Length}");
                         for (int stationIndex = 0; stationIndex < stations.Length; stationIndex++)
                         {
                             var station = stations[stationIndex];
@@ -53,7 +53,7 @@ namespace MES.Manager
                         Constant.ListMesMessage.ShowInfoQueue(
                             $"[图片上传] 后台任务异常：{ex.GetType().Name}：{ex.Message}", false, "ex");
                     }
-                    await Task.Delay(3000);
+                    await Task.Delay(TimeSpan.FromSeconds(15));
                 }
             });
         }
@@ -72,6 +72,8 @@ namespace MES.Manager
                     Constant.ListMesMessage.ShowInfoQueue($"清理本地图片归档失败：{ex.Message}", false);
                 }
             }
+
+
             return Task.CompletedTask;
         }
     }

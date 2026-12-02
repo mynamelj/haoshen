@@ -36,9 +36,9 @@ namespace MES.Manager
             string carryID = "";
             if (SetHelper.siemens.ReadItem(PLCGroupName.ReadGroup, $"{tray_TN}_{stationNumber}", ref obj))
             {
-                int ID = obj.Obj2Int();
-                carryID = $"CSF-STA-01-MES-{ID:D3}";
-                //carryID=obj.Obj2String();
+                //int ID = obj.Obj2Int();
+                //carryID = $"CSF-STA-01-MES-{ID:D3}";
+                carryID=obj.Obj2String();
                 Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到{tray_TN}为{carryID}");
             }
             else

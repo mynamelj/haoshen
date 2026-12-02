@@ -13,6 +13,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Windows;
 using static MES.Extension;
 using DateTime = System.DateTime;
@@ -21,6 +22,98 @@ namespace MES.Manager
 {
     public partial class DataManager
     {
+        private bool BindSubFixCarrier(string stationNumber, string parentCarrierID)
+        {
+            int iNumber = Convert.ToInt32(stationNumber) - 1;
+            string stationName = SetHelper.StationNumber.numberGroups[iNumber].Name;
+
+            if (string.IsNullOrWhiteSpace(parentCarrierID))
+            {
+                object obj = new object();
+                if (!SetHelper.siemens.ReadItem(PLCGroupName.ReadGroup, $"载具码_{stationNumber}", ref obj))
+                {
+                    Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读取母托盘载具码失败");
+                    return false;
+                }
+
+                parentCarrierID = obj.Obj2String();
+                Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 绑定流程读取母托盘载具码为{parentCarrierID}");
+            }
+
+            PopupSeqView bindPopup = null;
+            while (true)
+            {
+                SetHelper.NowMaterialCode[iNumber] = "";
+                SetHelper.IsRestart[iNumber] = false;
+                Application.Current.Dispatcher.Invoke(() =>
+                {
+                    if (SetHelper.IsOpen[iNumber])
+                    {
+                        SetHelper.IsRestart[iNumber] = true;
+                        Thread.Sleep(1000);
+                        SetHelper.IsRestart[iNumber] = false;
+                    }
+
+                    bindPopup = new PopupSeqView(
+                        stationName,
+                        iNumber,
+                        $"{stationName}请扫描子托盘码（扫描材料码）");
+                    bindPopup.ShowActivated = true;
+                    bindPopup.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                    bindPopup.Show();
+                });
+
+                while (string.IsNullOrEmpty(SetHelper.NowMaterialCode[iNumber]) && !SetHelper.IsRestart[iNumber])
+                {
+                    Thread.Sleep(100);
+                }
+
+                string childCarrierID = SetHelper.NowMaterialCode[iNumber]?.Trim();
+                SetHelper.NowMaterialCode[iNumber] = "";
+                if (SetHelper.IsRestart[iNumber] && string.IsNullOrEmpty(childCarrierID))
+                {
+                    Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 收到进站复位信号，退出子托盘绑定扫码");
+                    return false;
+                }
+                if (string.IsNullOrEmpty(childCarrierID))
+                {
+                    continue;
+                }
+
+                bool writeScanCode = SetHelper.siemens.WriteItem(
+                    PLCGroupName.WriteGroup,
+                    $"扫描材料码_{stationNumber}",
+                    childCarrierID);
+                Constant.ListPLCMessage.ShowInfoQueue(
+                    $"{stationName} 扫描材料码_{stationNumber}写{childCarrierID}{(writeScanCode ? "成功" : "失败")}");
+
+                (bool, string, string) checkResponse = SetHelper.mesManager
+                    .CarrierCheck(childCarrierID.GetCarrierCheckModel(iNumber), iNumber).Result;
+                Constant.ListMesMessage.ShowInfoQueue(
+                    $"{stationName} 子托盘Carrier_Check结果：{checkResponse.Item1}，消息：{checkResponse.Item2}");
+                if (!checkResponse.Item1)
+                {
+                    continue;
+                }
+
+                (bool, string) bindResponse = SetHelper.mesManager
+                    .CarrierBind(childCarrierID.GetCarrierBindModel(iNumber, EnumBindType.Bind, parentCarrierID), iNumber).Result;
+                Constant.ListMesMessage.ShowInfoQueue(
+                    $"{stationName} 子母托盘SN_CarrierBind结果：{bindResponse.Item1}，SN(母托盘)：{parentCarrierID}，CarrierID(子托盘)：{childCarrierID}，消息：{bindResponse.Item2}");
+                if (bindResponse.Item1)
+                {
+                    Application.Current.Dispatcher.BeginInvoke(() =>
+                    {
+                        if (bindPopup != null)
+                        {
+                            bindPopup.Close();
+                        }
+                    });
+                    return true;
+                }
+            }
+        }
+
         /// <summary>
         /// 托盘解绑和绑定
         /// </summary>
@@ -31,7 +124,7 @@ namespace MES.Manager
         /// <param name="result_TN"></param>
         /// <returns></returns>
         public bool SNCarrierBind(EnumBindType enumBindType, string stationNumber,
-            string carryID_TN = "载具码", string productSN_TN = "产品SN", string result_TN = "结果")
+            string carryID_TN = "载具码", string productSN_TN = "产品SN", string result_TN = "结果", string directProductSN = null)
         {
             bool flag = false;
             int iNumber = Convert.ToInt32(stationNumber) - 1;
@@ -103,9 +196,9 @@ namespace MES.Manager
                         }
                     else
                     {
-                        int ID = obj.Obj2Int();
-                        carryID = $"CSF-STA-01-MES-{ID:D3}";
-                        //carryID = obj.Obj2String();
+                        //int ID = obj.Obj2Int();
+                        //carryID = $"CSF-STA-01-MES-{ID:D3}";
+                        carryID = obj.Obj2String();
                     }
                     Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到{carryID_TN}_{stationNumber}为{carryID}");
                 }
@@ -118,8 +211,12 @@ namespace MES.Manager
 
                 #region 读SN
 
-                string SN = "";
-                if (SetHelper.siemens.ReadItem(PLCGroupName.ReadGroup, $"{productSN_TN}_{stationNumber}", ref obj))
+                string SN = directProductSN ?? "";
+                if (!string.IsNullOrWhiteSpace(SN))
+                {
+                    Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 使用扫描到的产品SN为{SN}");
+                }
+                else if (SetHelper.siemens.ReadItem(PLCGroupName.ReadGroup, $"{productSN_TN}_{stationNumber}", ref obj))
                 {
                     SN = obj.Obj2String();
                     Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 读到{productSN_TN}_{stationNumber}为{SN}");

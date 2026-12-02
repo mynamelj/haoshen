@@ -63,6 +63,9 @@ namespace MES.Manager
         /// </summary>
         private bool CheckInStatus { get; set; } = false;
 
+        // 定义一个静态锁对象（确保全局唯一）
+        private static readonly object _plcLock = new object();
+
         public DataManager()
         {
             SetHelper.siemens.OnDataChange += Siemens_OnDataChange;
@@ -98,6 +101,9 @@ namespace MES.Manager
         /// <param name="TagValue"></param>
         public async void Siemens_OnDataChange(string TagName, int Address, int Bit, object TagValue)
         {
+
+
+
             if (!TagName.Contains("心跳") && !TagName.Contains("设备运行状态") && Address > 0)
             {
                 Constant.ListPLCMessage.ShowInfoQueue($"{TagName}-{Address}.{Bit}-{TagValue}");
@@ -267,8 +273,57 @@ namespace MES.Manager
                     }
                     SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"工装扫码启动_{Number}", (short)TagValue);
                     break;
+
+                //2026/9/12 新增NG_10下线申请启动(NG_10专用)
+                case "NG下线申请启动":
+                  
+                    if (TagValue.ToString() == "10")
+                    {
+                        Constant.ListPLCMessage.ShowInfoQueue($"{stationName} NG下线申请启动，使用NGOut_10/Stator-01-NGI-10");
+                        ProductCheckIn(Number, "载具码", "", "NG下线申请结果", forceNgOut10: true);
+                    }
+                    //复位
+                    if (TagValue.ToString() == "3")
+                    {
+                        SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"NG下线申请结果_{Number}", 0);
+                    }
+                    SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"NG下线申请完成_{Number}", (short)TagValue);
+                    break;
+
+
                 //2026/5/23 新增流向
                 case "流向申请启动":
+                    //try
+                    //{
+                    //    string flowRequestValue = TagValue?.ToString() ?? "null";
+                    //    Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 收到流向申请启动_{Number}={flowRequestValue}");
+
+                    //    // 1. 业务逻辑（耗时操作）放在锁的外面
+                    //    if (flowRequestValue == "10")
+                    //    {
+                    //        Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 开始执行流向申请 MES 调用");
+                    //        ProductCheckIn(Number, "载具码", "", "流向申请完成");
+                    //        Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 流向申请 MES 调用结束");
+                    //    }
+
+                    //    // 2. 只有真正与 PLC 通讯的部分才加锁
+                    //    lock (_plcLock)
+                    //    {
+                    //        if (flowRequestValue == "3")
+                    //        {
+                    //            bool resetCompleted = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"流向申请完成_{Number}", 0);
+                    //            Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 流向申请完成_{Number}写0{(resetCompleted ? "成功" : "失败")}");
+                    //        }
+
+                    //        short flowResult = Convert.ToInt16(TagValue);
+                    //        bool writeResult = SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"流向申请结果_{Number}", flowResult);
+                    //        Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 流向申请结果_{Number}写{flowResult}{(writeResult ? "成功" : "失败")}");
+                    //    }
+                    //}
+                    //catch (Exception ex)
+                    //{
+                    //    Constant.ListPLCMessage.ShowInfoQueue($"{stationName} 处理流向申请启动_{Number}={TagValue}异常：{ex}");
+                    //}
                     if (TagValue.ToString() == "10")
                     {
                         ProductCheckIn(Number, "载具码", "", "流向申请完成");
@@ -317,7 +372,25 @@ namespace MES.Manager
 
                         #region MES扫描枪 扫描分总成
 
-                        if ((stationName.ToUpper().Contains("OPXXXX")) && Address != 0) //0为扫码触发
+                        if (stationName.Equals("Bind_SubFix", StringComparison.OrdinalIgnoreCase))
+                        {
+                            bool parentCarrierChecked = CarrierCheck(Number, "载具码", "核对载具码结果");
+                            if (parentCarrierChecked && BindSubFixCarrier(Number, ""))
+                            {
+                                bool productResult = SetHelper.siemens.WriteItem(
+                                    PLCGroupName.WriteGroup,
+                                    $"产品进站结果_{Number}",
+                                    1);
+                                Constant.ListPLCMessage.ShowInfoQueue(
+                                    $"{stationName} 子母托盘绑定成功，产品进站结果_{Number}写1{(productResult ? "成功" : "失败")}");
+                                if (productResult)
+                                {
+                                    int resultIndex = Convert.ToInt32(Number) - 1;
+                                    SetHelper.resultModel[resultIndex].Result1 = "OK";
+                                }
+                            }
+                        }
+                        else if ((stationName.ToUpper().Contains("OPXXXX")) && Address != 0) //0为扫码触发
                         {
                             await System.Windows.Application.Current.Dispatcher.BeginInvoke(() =>
                             {
@@ -440,9 +513,9 @@ namespace MES.Manager
 
                         #region 工装校验工位
 
-                       else  if (stationName.ToUpper().Contains("OP1110") && TagValue.ToString() == "1")//工装校验工位
+                        else if (stationName.ToUpper().Contains("OP1110"))//工装校验工位
                         {
-                            if (ProductCheckOut(Number, "载具码", "产品SN", "产品进站结果"))
+                            if (ProductCheckIn(Number, "载具码", "产品SN", "产品进站结果"))
                             {
                                 if (CarrierCheck(Number, "工装SN", "产品进站结果"))
                                 {
@@ -456,16 +529,13 @@ namespace MES.Manager
 
                         else if (stationName.ToUpper().Contains("OP1200") || stationName.ToUpper().Contains("OP1331"))//装busbar焊接工装
                         {
-                            if (TagValue.ToString() == "1")
+                            if (ProductCheckIn(Number, "载具码", "产品SN", "产品进站结果"))
                             {
-                                if (ProductCheckOut(Number, "载具码", "产品SN", "产品进站结果"))
+                                if (CarrierCheck(Number, "工装SN", "产品进站结果"))
                                 {
-                                    if (CarrierCheck(Number, "工装SN", "产品进站结果"))
+                                    if (SNCarrierBind(EnumBindType.Bind, Number, "工装SN", "产品SN", "产品进站结果"))
                                     {
-                                        if (SNCarrierBind(EnumBindType.Bind, Number, "工装SN", "产品SN", "产品进站结果"))
-                                        {
-                                            LinkCompStart(Number, "产品SN", "产品进站结果");
-                                        }
+                                        LinkCompStart(Number, "产品SN", "产品进站结果");
                                     }
                                 }
                             }
@@ -561,14 +631,15 @@ namespace MES.Manager
                 case "精确物料校验请求":
                     if (TagValue.ToString() == "10")
                     {
-                        ProductCheckIn(Number, "载具码", "产品SN", "精确物料校验完成");
+                        ProductCheckIn(Number, "载具码", "产品SN", "精确物料校验结果");
                     }
                     //复位
                     if (TagValue.ToString() == "3")
                     {
-                        SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"精确物料校验结果_{Number}", 3);
+                        SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"精确物料校验结果_{Number}", 0);
+
                     }
-                    SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"精确物料校验结果_{Number}", (short)TagValue);
+                    SetHelper.siemens.WriteItem(PLCGroupName.WriteGroup, $"精确物料校验完成_{Number}", (short)TagValue);
                     break;
                 #region 产品加工
 
@@ -660,7 +731,8 @@ namespace MES.Manager
                 case "返修下线启动":
                     if (TagValue.ToString() == "10")
                     {
-                        if (stationName.Contains("NG") && stationName.Contains("IO"))
+                        // 支持 NGInput 命名的返修工站
+                        if (stationName != null && stationName.IndexOf("NGInput", System.StringComparison.OrdinalIgnoreCase) >= 0)
                         {
                             FeedingCheck(Number, "", "检查材料合法性结果", 1, 2, "MES传递SN", "载具码");
                         }
@@ -687,7 +759,8 @@ namespace MES.Manager
                 case "返修上线启动":
                     if (TagValue.ToString() == "10")
                     {
-                        if (stationName.Contains("NG") && stationName.Contains("IO"))
+                        // 支持 NGInput 命名的返修工站
+                        if (stationName != null && stationName.IndexOf("NGInput", System.StringComparison.OrdinalIgnoreCase) >= 0)
                         {
                             if (Address != 0)
                             {
